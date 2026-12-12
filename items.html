@@ -21,7 +21,7 @@
   <label>Amount<input name="amount" inputmode="decimal" required value="{{.Edit.Amount}}"></label>
   <label>Type<select name="sign">
     <option value="out"{{if eq .Edit.Sign "out"}} selected{{end}}>Spending</option>
-    <option value="in"{{if eq .Edit.Sign "in"}} selected{{end}}>Top-up</option>
+    <option value="in"{{if eq .Edit.Sign "in"}} selected{{end}}>Income</option>
     <option value="piggy"{{if eq .Edit.Sign "piggy"}} selected{{end}}>Piggy bank deposit</option>
   </select></label>
   <label>Every<input type="number" min="1" name="every_n" value="{{.Edit.EveryN}}"></label>

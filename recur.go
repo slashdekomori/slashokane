@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Item is the only entity: positive Amount = top-up, negative = spending.
+// Item is the only entity: positive Amount = income, negative = spending.
 // Piggy items are transfers into the piggy bank (Amount stays positive): they
 // are neither income nor spending, so the month summary counts them apart.
 // Anchor zero = undated (approximate, counted as a monthly equivalent).

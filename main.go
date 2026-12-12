@@ -76,6 +76,7 @@ type CalendarView struct {
 	Cells              []Cell
 	Undated            []Chip
 	Income, Spend, Net string
+	PigPlan            string
 	NetPos             bool
 }
 type ItemsView struct {
@@ -241,6 +242,7 @@ type plan struct {
 	rows          []Row
 	planned       []Planned // dated piggy deposits this month
 	income, spend int64
+	pigPlan       int64 // planned for the piggy bank this month
 	pigLeft       int64 // planned for the piggy bank, not yet confirmed
 	edit          Form
 }
@@ -282,6 +284,7 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 					chip.Raw = plainAmount(it.Amount)
 					pl := Planned{ItemID: it.ID, Name: it.Name, Date: d.Format("Mon 2 Jan"), ISO: date, Raw: chip.Raw,
 						Amount: a.money(it.Amount, false), Due: chip.Due, Done: done}
+					p.pigPlan += it.Amount
 					if done {
 						chip.Amount = a.money(e.Amount, true)
 						pl.Saved = a.money(e.Amount, false)
@@ -301,6 +304,7 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 			row.Amount = "≈ " + a.money(it.Amount, true)
 			p.undated = append(p.undated, Chip{ID: it.ID, Name: it.Name, Amount: row.Amount + " " + it.Repeat(), Pos: pos, Piggy: it.Piggy})
 			if it.Piggy {
+				p.pigPlan += it.MonthlyCents()
 				p.pigLeft += it.MonthlyCents()
 			} else {
 				add(it.MonthlyCents())
@@ -357,6 +361,7 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
 		v.Cells = append(v.Cells, Cell{Blank: true})
 	}
 	v.Income, v.Spend = a.money(p.income, false), a.money(p.spend, false)
+	v.PigPlan = a.money(p.pigPlan, false)
 	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
 	a.render(w, "calendar", v)
 }
