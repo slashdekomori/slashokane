@@ -3,85 +3,193 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#161616">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23161616'/%3E%3Cpath d='M19 7 12 25' stroke='%23a1a1a1' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>slashokane · {{.Title}}</title>
 <style>
-:root{color-scheme:dark;--bg:#0e1116;--panel:#151a22;--line:#242c38;--tx:#d9dfe8;--mu:#7e8a9a;--in:#4fd18b;--out:#b9a3ff}
+:root{
+  color-scheme:dark;
+  --bg:#161616;
+  --card:#1c1c1c;
+  --raise:#242424;
+  --blank:#121212;
+  --hair:rgba(255,255,255,.075);
+  --hair-strong:rgba(255,255,255,.15);
+  --tx:#e6e6e6;
+  --tx2:#a1a1a1;
+  --mu:#858585;
+  --accent:#e4573d;
+  --in:#8ebb9f;
+  --in-bg:#18221e;
+  --out:#b5a5e2;
+  --out-bg:#221e2f;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
 *{box-sizing:border-box}
-body{margin:0 auto;padding:20px;max-width:1000px;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{
+  margin:0 auto;padding:24px 24px 48px;max-width:1040px;
+  background:var(--bg);color:var(--tx);
+  font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
 a{color:inherit;text-decoration:none}
-h1{font-size:1.5rem;font-weight:500;margin:0}
-h2{font-size:1.05rem;font-weight:500;margin:28px 0 10px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-nav{display:flex;gap:6px}
-nav a{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 12px}
-nav a:hover{border-color:var(--mu)}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
-.dow{padding:8px;text-align:center;color:var(--mu);font-size:.8rem;border-bottom:1px solid var(--line)}
-.cell{min-height:92px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+h1{font-size:30px;line-height:1.15;font-weight:500;margin:24px 0 20px}
+h2{font-size:14px;font-weight:500;margin:32px 0 12px}
+.pos{color:var(--in)}
+.neg{color:var(--out)}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:32px}
+.brand{display:inline-flex;align-items:baseline;gap:0;font-size:14px;font-weight:500;color:var(--tx2);transition:color .15s var(--ease)}
+.brand:hover{color:var(--tx)}
+.brand .slash{color:inherit}
+.monthnav{display:flex;align-items:center;gap:4px}
+.navbtn{display:inline-flex;align-items:center;justify-content:center;height:32px;min-width:32px;padding:0 12px;border:1px solid var(--hair);border-radius:8px;color:var(--tx2);font-size:13px;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)}
+.navbtn:hover{background:var(--raise);border-color:var(--hair-strong);color:var(--tx)}
+.navbtn.icon{padding:0;width:32px}
+
+/* undated strip */
+.strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}
+.strip-label{font-size:12px;color:var(--mu);margin-right:4px}
+.chip{display:block;margin-top:4px;padding:4px 8px;border:1px solid var(--hair);border-radius:6px;background:transparent;font-size:12px;line-height:1.3;overflow:hidden;transition:background-color .15s var(--ease),border-color .15s var(--ease)}
+.chip:hover{background:var(--raise);border-color:var(--hair-strong)}
+.chip b{display:block;font-weight:500;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip i{display:block;font-style:normal;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.in i{color:var(--in)}
+.chip.out i{color:var(--out)}
+.strip .chip{display:inline-flex;align-items:baseline;gap:6px;margin:0;padding:6px 10px;border-radius:8px}
+.strip .chip b,.strip .chip i{display:inline;white-space:nowrap}
+.chip.in{background:var(--in-bg);border-color:rgba(142,187,159,.15)}
+.chip.out{background:var(--out-bg);border-color:rgba(181,165,226,.15)}
+.chip.in:hover{background:#1b2a23;border-color:rgba(142,187,159,.28)}
+.chip.out:hover{background:#2a233d;border-color:rgba(181,165,226,.28)}
+
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--hair);border-radius:14px;overflow:hidden;background:var(--card)}
+.dow{padding:10px 12px;font-size:11px;color:var(--mu);border-bottom:1px solid var(--hair)}
+.cell{min-height:104px;padding:8px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);min-width:0}
 .cell:nth-child(7n+14){border-right:0}
-.blank{background:#11151b}
-.d{display:inline-block;min-width:24px;padding:1px 6px;margin-bottom:4px;color:var(--mu);font-size:.85rem;text-align:center}
-.today{background:#6c4cf1;color:#fff;border-radius:99px}
-.chip{display:block;margin-top:3px;padding:3px 7px;border-radius:6px;font-size:.78rem;line-height:1.25;overflow:hidden}
-.chip b{display:block;font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.chip i{font-style:normal;opacity:.8;font-size:.72rem}
-.out{background:#211d3a;color:var(--out)}
-.in{background:#152a22;color:var(--in)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:center}
-.stat strong{display:block;font-size:1.5rem;font-weight:400}
-.stat span{color:var(--mu);font-size:.85rem}
-.pos{color:var(--in)}.neg{color:var(--out)}
-.strip{display:flex;flex-wrap:wrap;gap:8px}
-.strip.top{margin-bottom:14px}
-.strip .chip{padding:6px 10px;font-size:.85rem}
-table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-td,th{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);font-weight:400}
-th{color:var(--mu);font-size:.8rem}
-td.r{text-align:right;white-space:nowrap}
+.chips{min-width:0}
+.blank{background:var(--blank)}
+.is-today{background:rgba(255,255,255,.04)}
+.d{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;margin-bottom:6px;padding:0 4px;color:var(--mu);font-size:12px;font-variant-numeric:tabular-nums;border-radius:5px}
+.d.today{background:var(--tx);color:#161616;font-weight:500}
+
+/* month summary */
+.summary{display:flex;align-items:stretch;background:var(--card);border:1px solid var(--hair);border-radius:14px;padding:20px 24px}
+.net{flex:0 0 auto;min-width:250px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding-right:32px}
+.klabel{font-size:12px;color:var(--mu)}
+.net strong{font-size:34px;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}
+.side{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:1px solid var(--hair);padding-left:32px}
+.side div{display:flex;flex-direction:column;justify-content:center;gap:4px}
+.side b{font-size:20px;line-height:1.2;font-weight:500;font-variant-numeric:tabular-nums}
+
+/* items table */
+.tablewrap{overflow-x:auto;border:1px solid var(--hair);border-radius:14px;background:var(--card)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px 16px;text-align:left;border-bottom:1px solid var(--hair);font-weight:400;font-size:13px}
+th{color:var(--mu);font-size:11px}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+td.r{white-space:nowrap}
 tr:last-child td{border-bottom:0}
-form.add{display:flex;flex-wrap:wrap;gap:8px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
-label{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--mu)}
-input,select,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
-input[type=number]{width:70px}input[name=amount]{width:110px}
-button{cursor:pointer}button.primary{background:#6c4cf1;border-color:#6c4cf1;color:#fff}
-button.link{border:0;background:none;color:var(--mu);padding:0}button.link:hover{color:var(--out)}
-:focus-visible{outline:2px solid #6c4cf1;outline-offset:2px}
-@media(max-width:640px){body{padding:10px}.cell{min-height:64px;padding:3px}.chip{font-size:.68rem;padding:2px 4px}.chip i{display:none}.dow{padding:6px 0;font-size:.7rem}}
+tr:hover td{background:rgba(255,255,255,.025)}
+td a:hover{text-decoration:underline;text-underline-offset:2px}
+button.link{border:0;background:none;color:var(--mu);padding:0;height:auto;font-size:12px;cursor:pointer}
+button.link:hover{color:var(--out)}
+
+/* add form */
+form.add{display:grid;grid-template-columns:minmax(180px,2fr) minmax(100px,1fr) minmax(110px,1fr) 72px minmax(100px,1fr) minmax(160px,1.4fr) auto;gap:12px;align-items:end;background:var(--card);border:1px solid var(--hair);border-radius:14px;padding:20px}
+label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--mu)}
+input,select,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--hair);border-radius:8px;padding:7px 10px;height:36px;min-width:0}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.actions{display:flex;align-items:center;gap:12px;align-self:end}
+button.primary{background:var(--tx);border-color:var(--tx);color:#161616;font-weight:500;padding:0 16px;cursor:pointer;transition:background-color .15s var(--ease)}
+button.primary:hover{background:#fff}
+.cancel{font-size:13px;color:var(--tx2);height:36px;display:inline-flex;align-items:center}
+.cancel:hover{color:var(--tx)}
+.form-hint{margin:8px 0 0;font-size:12px;color:var(--mu)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+@media(max-width:1024px){
+  form.add{grid-template-columns:1fr 1fr}
+  label.field-name{grid-column:1/-1}
+  .actions{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .summary{flex-direction:column;padding:16px;gap:16px}
+  .net{min-width:0;padding-right:0}
+  .side{border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
+}
+@media(max-width:640px){
+  body{padding:12px 12px 32px}
+  h1{font-size:24px;margin:16px 0}
+  h2{margin:28px 0 10px}
+  .cal{display:block;border-radius:12px}
+  .cal::before{content:"Days with payments";display:block;padding:10px 12px;font-size:11px;color:var(--mu);border-bottom:1px solid var(--hair)}
+  .cal:not(:has(.cell.has-items))::before{content:"No payments this month"}
+  .dow{display:none}
+  .cell{display:none}
+  .cell.has-items{display:flex;align-items:flex-start;gap:10px;min-height:0;padding:10px 12px;border-right:0}
+  .cell.has-items .d{flex:0 0 28px;width:28px;height:28px;margin:0;padding:0;font-size:12px;background:var(--raise);color:var(--tx2)}
+  .cell.has-items .d.today{background:var(--tx);color:#161616}
+  .chips{flex:1;min-width:0}
+  .chip{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;padding:4px 8px;border-radius:6px;font-size:12px}
+  .chips .chip + .chip{margin-top:2px}
+  .chip b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip i{font-size:12px}
+  .strip .chip i{display:inline}
+  .summary .net strong{font-size:28px}
+  .side b{font-size:18px}
+  th,td{padding:10px 12px}
+  th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){display:none}
+  form.add{grid-template-columns:1fr;padding:16px}
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>{{.Title}}</h1>
-  <nav><a href="/?m={{.Prev}}" aria-label="Previous month">‹</a><a href="/">Today</a><a href="/?m={{.Next}}" aria-label="Next month">›</a></nav>
+<header class="top">
+  <a class="brand" href="/" aria-label="okane, this month"><span class="slash" aria-hidden="true">/</span>okane</a>
+  <nav class="monthnav" aria-label="Month">
+    <a class="navbtn icon" href="/?m={{.Prev}}" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></a>
+    <a class="navbtn" href="/">Today</a>
+    <a class="navbtn icon" href="/?m={{.Next}}" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
+  </nav>
 </header>
 
+<h1>{{.Title}}</h1>
+
 {{if .Undated}}
-<div class="strip top">{{range .Undated}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}</div>
+<div class="strip">
+  <span class="strip-label">Undated, counted monthly</span>
+  {{range .Undated}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
+</div>
 {{end}}
 
 <div class="cal">
   {{range .Dows}}<div class="dow">{{.}}</div>{{end}}
-  {{range .Cells}}<div class="cell{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span>{{range .Chips}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}{{end}}</div>{{end}}
+  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
 </div>
 
 <h2>This month</h2>
-<div class="stats">
-  <div class="stat"><strong class="pos">{{.Income}}</strong><span>Top-ups ({{.Cur}})</span></div>
-  <div class="stat"><strong class="neg">{{.Spend}}</strong><span>Spending ({{.Cur}})</span></div>
-  <div class="stat"><strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong><span>Net ({{.Cur}})</span></div>
+<div class="summary">
+  <div class="net">
+    <span class="klabel">Net</span>
+    <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
+  </div>
+  <div class="side">
+    <div><span class="klabel">Top-ups</span><b class="pos">{{.Income}}</b></div>
+    <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
+  </div>
 </div>
 
-
-
 <h2>All items</h2>
-<div style="overflow-x:auto">
+<div class="tablewrap">
 <table>
   <tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th></th></tr>
   {{range .Rows}}<tr>
     <td><a href="/?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td>{{.Next}}</td>
     <td class="r {{if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
-    <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="id" value="{{.ID}}"><button class="link">delete</button></form></td>
+    <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Delete</button></form></td>
   </tr>{{else}}<tr><td colspan="5">Nothing yet. Add your first item below.</td></tr>{{end}}
 </table>
 </div>
@@ -89,7 +197,7 @@ button.link{border:0;background:none;color:var(--mu);padding:0}button.link:hover
 <h2 id="form">{{if .Edit.ID}}Edit item{{else}}Add item{{end}}</h2>
 <form class="add" method="post" action="/save">
   <input type="hidden" name="id" value="{{.Edit.ID}}">
-  <label>Name<input name="name" required value="{{.Edit.Name}}"></label>
+  <label class="field-name">Name<input name="name" required value="{{.Edit.Name}}"></label>
   <label>Amount<input name="amount" inputmode="decimal" required value="{{.Edit.Amount}}"></label>
   <label>Type<select name="sign">
     <option value="out"{{if eq .Edit.Sign "out"}} selected{{end}}>Spending</option>
@@ -102,9 +210,12 @@ button.link{border:0;background:none;color:var(--mu);padding:0}button.link:hover
     <option value="year"{{if eq .Edit.Unit "year"}} selected{{end}}>years</option>
     <option value="once"{{if eq .Edit.Unit "once"}} selected{{end}}>one-off</option>
   </select></label>
-  <label>First payment (empty = no fixed date)<input type="date" name="anchor" value="{{.Edit.Anchor}}"></label>
-  <button class="primary">Save</button>
-  {{if .Edit.ID}}<a href="/?m={{.Month}}">Cancel</a>{{end}}
+  <label>First payment<input type="date" name="anchor" value="{{.Edit.Anchor}}"></label>
+  <div class="actions">
+    <button class="primary">Save</button>
+    {{if .Edit.ID}}<a class="cancel" href="/?m={{.Month}}">Cancel</a>{{end}}
+  </div>
 </form>
+<p class="form-hint">Leave the first payment empty for an item without a fixed date.</p>
 </body>
 </html>

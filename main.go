@@ -35,6 +35,7 @@ type App struct {
 	db  *sql.DB
 	tpl *template.Template
 	cur string
+	sym string
 }
 
 type Chip struct {
@@ -88,7 +89,8 @@ func main() {
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatal(err)
 	}
-	a := &App{db: db, tpl: template.Must(template.New("i").Parse(tplSrc)), cur: env("CURRENCY", "RUB")}
+	cur := env("CURRENCY", "RUB")
+	a := &App{db: db, tpl: template.Must(template.New("i").Parse(tplSrc)), cur: cur, sym: currencySymbol(cur)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
 	mux.HandleFunc("POST /save", a.save)
@@ -119,7 +121,25 @@ func (a *App) items() ([]Item, error) {
 	return out, rows.Err()
 }
 
-func money(c int64, signed bool) string {
+func currencySymbol(cur string) string {
+	switch strings.ToUpper(cur) {
+	case "RUB", "RUR", "₽":
+		return "₽"
+	case "USD":
+		return "$"
+	case "EUR":
+		return "€"
+	case "GBP":
+		return "£"
+	case "KZT":
+		return "₸"
+	case "UAH":
+		return "₴"
+	}
+	return cur
+}
+
+func (a *App) money(c int64, signed bool) string {
 	sign := ""
 	if c < 0 {
 		c = -c
@@ -129,15 +149,18 @@ func money(c int64, signed bool) string {
 	} else if signed && c > 0 {
 		sign = "+"
 	}
+	if c == 0 {
+		sign = ""
+	}
 	whole := strconv.FormatInt(c/100, 10)
-	var b []byte
+	var b strings.Builder
 	for i := range whole {
 		if i > 0 && (len(whole)-i)%3 == 0 {
-			b = append(b, ',')
+			b.WriteRune('\u00a0')
 		}
-		b = append(b, whole[i])
+		b.WriteByte(whole[i])
 	}
-	return fmt.Sprintf("%s%s.%02d", sign, b, c%100)
+	return sign + b.String() + "\u00a0" + a.sym
 }
 
 func (a *App) index(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +197,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 		pos := it.Amount > 0
 		row := Row{ID: it.ID, Name: it.Name, Repeat: it.Repeat(), Pos: pos, Next: "—"}
 		if it.Dated() {
-			row.Amount = money(it.Amount, true)
+			row.Amount = a.money(it.Amount, true)
 			for _, d := range it.Occurrences(first, last) {
 				byDay[d.Day()] = append(byDay[d.Day()], Chip{it.ID, it.Name, row.Amount, pos})
 				add(it.Amount)
@@ -183,7 +206,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 				row.Next = occ[0].Format("2 Jan 2006")
 			}
 		} else {
-			row.Amount = "≈ " + money(it.Amount, true)
+			row.Amount = "≈ " + a.money(it.Amount, true)
 			v.Undated = append(v.Undated, Chip{it.ID, it.Name, row.Amount + " " + it.Repeat(), pos})
 			add(it.MonthlyCents())
 		}
@@ -217,8 +240,8 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	for len(v.Cells)%7 != 0 {
 		v.Cells = append(v.Cells, Cell{Blank: true})
 	}
-	v.Income, v.Spend = money(income, false), money(spend, false)
-	v.Net, v.NetPos = money(income-spend, true), income-spend >= 0
+	v.Income, v.Spend = a.money(income, false), a.money(spend, false)
+	v.Net, v.NetPos = a.money(income-spend, true), income-spend >= 0
 	if err := a.tpl.Execute(w, v); err != nil {
 		log.Println(err)
 	}
