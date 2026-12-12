@@ -80,7 +80,7 @@ h2{font-size:14px;font-weight:500;margin:32px 0 12px}
 .net{flex:0 0 auto;min-width:250px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding-right:32px}
 .klabel{font-size:12px;color:var(--mu)}
 .net strong{font-size:34px;line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums}
-.side{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:1px solid var(--hair);padding-left:32px}
+.side{flex:1;display:flex;justify-content:center;gap:48px;border-left:1px solid var(--hair);padding-left:32px}
 .side div{display:flex;flex-direction:column;justify-content:center;gap:4px}
 .side b{font-size:20px;line-height:1.2;font-weight:500;font-variant-numeric:tabular-nums}
 
@@ -118,7 +118,7 @@ button.primary:hover{background:#fff}
 @media(max-width:760px){
   .summary{flex-direction:column;padding:16px;gap:16px}
   .net{min-width:0;padding-right:0}
-  .side{border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
+  .side{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
 }
 @media(max-width:640px){
   body{padding:12px 12px 32px}
