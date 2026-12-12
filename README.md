@@ -6,8 +6,6 @@ Recurring top-ups and spending on a month calendar, with monthly totals and one 
 
 ![slashokane showing a month calendar of recurring payments, monthly totals and the item list](docs/screenshot.png)
 
-_Screenshot uses sample data._
-
 ## Build
 
     go build -o slashokane .
