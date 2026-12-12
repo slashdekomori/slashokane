@@ -78,6 +78,10 @@ type CalendarView struct {
 	Income, Spend, Net string
 	PigPlan, Free      string
 	NetPos, FreePos    bool
+	HasAlloc           bool
+	SpendShare         float64
+	PigShare           float64
+	FreeShare          float64
 }
 type ItemsView struct {
 	Base
@@ -181,7 +185,7 @@ func (a *App) money(c int64, signed bool) string {
 	var b strings.Builder
 	for i := range whole {
 		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteRune('\u00a0')
+			b.WriteRune('\u2004')
 		}
 		b.WriteByte(whole[i])
 	}
@@ -294,6 +298,8 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 					p.planned = append(p.planned, pl)
 				} else {
 					add(it.Amount)
+					// A dated payment before today has already happened.
+					chip.Done = d.Before(today)
 				}
 				p.byDay[d.Day()] = append(p.byDay[d.Day()], chip)
 			}
@@ -365,6 +371,23 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
 	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
 	free := p.income - p.spend - p.pigPlan
 	v.Free, v.FreePos = a.money(free, true), free >= 0
+	// Free money is a plain remainder, so it never carries a leading plus.
+	v.Free = strings.TrimPrefix(v.Free, "+")
+	// The allocation bar divides the month's income between spending, the
+	// piggy bank and what is left. Spending plus planned savings can exceed
+	// income when the month is short, so that sum sets the scale instead.
+	denom := p.income
+	if s := p.spend + p.pigPlan; s > denom {
+		denom = s
+	}
+	if denom > 0 {
+		v.HasAlloc = true
+		v.SpendShare = float64(p.spend) / float64(denom) * 100
+		v.PigShare = float64(p.pigPlan) / float64(denom) * 100
+		if free > 0 {
+			v.FreeShare = float64(free) / float64(denom) * 100
+		}
+	}
 	a.render(w, "calendar", v)
 }
 

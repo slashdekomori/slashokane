@@ -4,13 +4,13 @@
 <div class="summary piggy">
   <div class="net">
     <span class="klabel">In the piggy bank now</span>
-    <strong>{{.Balance}}</strong>
+    <strong class="num">{{.Balance}}</strong>
     {{if .Last}}<span class="sub">last change {{.Last}}</span>{{end}}
   </div>
   <div class="side three">
-    <div><span class="klabel">Saved in {{.Title}}</span><b class="pig-tx">{{.Saved}}</b></div>
-    <div><span class="klabel">Still planned in {{.Title}}</span><b>{{.Left}}</b></div>
-    <div><span class="klabel">Average per month</span><b>{{.Avg}}</b></div>
+    <div><span class="klabel">Saved in {{.Title}}</span><b class="num pig-tx">{{.Saved}}</b></div>
+    <div><span class="klabel">Still planned in {{.Title}}</span><b class="num">{{.Left}}</b></div>
+    <div><span class="klabel">Average per month</span><b class="num">{{.Avg}}</b></div>
   </div>
 </div>
 
@@ -20,9 +20,9 @@
 <table>
   <tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>
   {{range .Planned}}<tr>
-    <td>{{.Date}}</td>
+    <td class="num">{{.Date}}</td>
     <td><a href="/items?m={{$.Month}}&edit={{.ItemID}}#form">{{.Name}}</a></td>
-    <td class="r">{{if .Done}}<span class="pig-tx">✓ saved {{.Saved}}</span>{{else if .Due}}<form class="pigsave" method="post" action="/piggy/add">
+    <td class="r num">{{if .Done}}<span class="pig-tx"><svg class="tick" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>saved {{.Saved}}</span>{{else if .Due}}<form class="pigsave" method="post" action="/piggy/add">
       <input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="item" value="{{.ItemID}}"><input type="hidden" name="date" value="{{.ISO}}"><input type="hidden" name="note" value="{{.Name}}"><input type="hidden" name="kind" value="in">
       <input name="amount" value="{{.Raw}}" inputmode="decimal" aria-label="Amount to save"><button>Save</button></form>{{else}}<span class="mu">{{.Amount}} planned</span>{{end}}</td>
   </tr>{{end}}
@@ -44,14 +44,14 @@
   <div class="actions"><button class="pigbtn">Add</button></div>
 </form>
 
-<h2>History, {{.Title}}</h2>
+<h2>History in {{.Title}}</h2>
 {{if .Entries}}
 <div class="tablewrap">
 <table>
   <tr><th>Date</th><th>Note</th><th class="r">Amount</th><th></th></tr>
   {{range .Entries}}<tr>
-    <td>{{.Date}}</td><td>{{.Note}}</td>
-    <td class="r {{if .Pos}}pig-tx{{else}}neg{{end}}">{{.Amount}}</td>
+    <td class="num">{{.Date}}</td><td>{{.Note}}</td>
+    <td class="r num {{if .Pos}}pig-tx{{else}}neg{{end}}">{{.Amount}}</td>
     <td class="r"><form method="post" action="/piggy/delete" onsubmit="return confirm('Remove this entry?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Remove</button></form></td>
   </tr>{{end}}
 </table>

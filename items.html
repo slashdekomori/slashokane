@@ -6,8 +6,8 @@
 <table>
   <tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th></th></tr>
   {{range .Rows}}<tr>
-    <td><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td>{{.Next}}</td>
-    <td class="r {{if .Piggy}}pig-tx{{else if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
+    <td><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td class="num">{{.Next}}</td>
+    <td class="r num {{if .Piggy}}pig-tx{{else if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
     <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Delete</button></form></td>
   </tr>{{else}}<tr><td colspan="5">Nothing yet. Add your first item below.</td></tr>{{end}}
 </table>

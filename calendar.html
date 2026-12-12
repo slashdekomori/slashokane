@@ -10,20 +10,25 @@
 
 <div class="cal">
   {{range .Dows}}<div class="dow">{{.}}</div>{{end}}
-  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Piggy}}pig{{if .Done}} done{{end}}{{else if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{if .Done}}✓ {{end}}{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
+  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Piggy}}pig{{else if .Pos}}in{{else}}out{{end}}{{if .Done}} done{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{if .Done}}<svg class="tick" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>{{end}}{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
 </div>
 
 <h2>This month</h2>
 <div class="summary">
   <div class="net">
     <span class="klabel">Net</span>
-    <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
+    <strong class="num {{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
   </div>
-  <div class="side four">
-    <div><span class="klabel">Income</span><b class="pos">{{.Income}}</b></div>
-    <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
-    <div><span class="klabel">Piggy bank</span><b class="pig-tx">{{.PigPlan}}</b></div>
-    <div><span class="klabel">Free money</span><b class="{{if .FreePos}}pos{{else}}neg{{end}}">{{.Free}}</b></div>
+  <div class="side">
+    <div><span class="klabel"><i class="dot in"></i>Income</span><b class="num pos">{{.Income}}</b></div>
+    <div><span class="klabel"><i class="dot spend"></i>Spending</span><b class="num neg">{{.Spend}}</b></div>
+    <div><span class="klabel"><i class="dot pig"></i>Piggy bank</span><b class="num pig-tx">{{.PigPlan}}</b></div>
+    <div><span class="klabel"><i class="dot free"></i>Free money</span><b class="num {{if .FreePos}}pos{{else}}neg{{end}}">{{.Free}}</b></div>
   </div>
+  {{if .HasAlloc}}<div class="alloc" role="img" aria-label="Where the month's income goes: spending, piggy bank, free money">
+    <span class="seg spend" style="flex:{{printf "%.3f" .SpendShare}} 1 0"></span>
+    <span class="seg pig" style="flex:{{printf "%.3f" .PigShare}} 1 0"></span>
+    <span class="seg free" style="flex:{{printf "%.3f" .FreeShare}} 1 0"></span>
+  </div>{{end}}
 </div>
 {{end}}
