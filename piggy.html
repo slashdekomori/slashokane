@@ -1,0 +1,60 @@
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+
+<div class="summary piggy">
+  <div class="net">
+    <span class="klabel">In the piggy bank now</span>
+    <strong>{{.Balance}}</strong>
+    {{if .Last}}<span class="sub">last change {{.Last}}</span>{{end}}
+  </div>
+  <div class="side three">
+    <div><span class="klabel">Saved in {{.Title}}</span><b class="pig-tx">{{.Saved}}</b></div>
+    <div><span class="klabel">Still planned in {{.Title}}</span><b>{{.Left}}</b></div>
+    <div><span class="klabel">Average per month</span><b>{{.Avg}}</b></div>
+  </div>
+</div>
+
+{{if .Planned}}
+<h2>Planned in {{.Title}}</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>
+  {{range .Planned}}<tr>
+    <td>{{.Date}}</td>
+    <td><a href="/items?m={{$.Month}}&edit={{.ItemID}}#form">{{.Name}}</a></td>
+    <td class="r">{{if .Done}}<span class="pig-tx">✓ saved {{.Saved}}</span>{{else if .Due}}<form class="pigsave" method="post" action="/piggy/add">
+      <input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="item" value="{{.ItemID}}"><input type="hidden" name="date" value="{{.ISO}}"><input type="hidden" name="note" value="{{.Name}}"><input type="hidden" name="kind" value="in">
+      <input name="amount" value="{{.Raw}}" inputmode="decimal" aria-label="Amount to save"><button>Save</button></form>{{else}}<span class="mu">{{.Amount}} planned</span>{{end}}</td>
+  </tr>{{end}}
+</table>
+</div>
+<p class="form-hint">Change the amount before pressing Save if you saved more or less than planned.</p>
+{{end}}
+
+<h2>Put in or take out</h2>
+<form class="pigform" method="post" action="/piggy/add">
+  <input type="hidden" name="back" value="{{.Back}}">
+  <label>Amount<input name="amount" inputmode="decimal" required placeholder="0"></label>
+  <label>Action<select name="kind">
+    <option value="in">Put in</option>
+    <option value="out">Take out</option>
+  </select></label>
+  <label>Date<input type="date" name="date" value="{{.Today}}"></label>
+  <label>Note<input name="note" placeholder="optional"></label>
+  <div class="actions"><button class="pigbtn">Add</button></div>
+</form>
+
+<h2>History, {{.Title}}</h2>
+{{if .Entries}}
+<div class="tablewrap">
+<table>
+  <tr><th>Date</th><th>Note</th><th class="r">Amount</th><th></th></tr>
+  {{range .Entries}}<tr>
+    <td>{{.Date}}</td><td>{{.Note}}</td>
+    <td class="r {{if .Pos}}pig-tx{{else}}neg{{end}}">{{.Amount}}</td>
+    <td class="r"><form method="post" action="/piggy/delete" onsubmit="return confirm('Remove this entry?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Remove</button></form></td>
+  </tr>{{end}}
+</table>
+</div>
+{{else}}<p class="form-hint">Nothing recorded in {{.Title}}.</p>{{end}}
+{{end}}

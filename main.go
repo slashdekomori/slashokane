@@ -40,10 +40,13 @@ type App struct {
 }
 
 type Chip struct {
-	ID     int64
-	Name   string
-	Amount string
-	Pos    bool
+	ID           int64
+	Name, Amount string
+	Pos          bool
+	// Piggy chips: Date is ISO, Raw the amount as a plain number for the input,
+	// Due means the day has come, Done that a deposit already confirms it.
+	Piggy, Due, Done bool
+	Date, Raw        string
 }
 type Cell struct {
 	Day          int
@@ -53,7 +56,7 @@ type Cell struct {
 type Row struct {
 	ID                         int64
 	Name, Amount, Repeat, Next string
-	Pos                        bool
+	Pos, Piggy                 bool
 }
 type Form struct {
 	ID                                       int64
@@ -75,6 +78,7 @@ type CalendarView struct {
 	Undated            []Chip
 	Income, Spend, Net string
 	NetPos             bool
+	PigPlan, AfterSave string // empty when nothing is planned for the piggy bank
 }
 type ItemsView struct {
 	Base
@@ -99,26 +103,29 @@ func main() {
 		log.Fatal(err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if err := migrate(db); err != nil {
 		log.Fatal(err)
 	}
 	cur := env("CURRENCY", "RUB")
 	a := &App{db: db, pages: map[string]*template.Template{}, cur: cur, sym: currencySymbol(cur)}
-	for _, p := range []string{"calendar", "items"} {
+	for _, p := range []string{"calendar", "piggy", "items"} {
 		a.pages[p] = template.Must(template.ParseFS(tplFS, "layout.html", p+".html"))
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.calendar)
+	mux.HandleFunc("GET /piggy", a.piggyPage)
 	mux.HandleFunc("GET /items", a.itemsPage)
 	mux.HandleFunc("POST /save", a.save)
 	mux.HandleFunc("POST /delete", a.del)
+	mux.HandleFunc("POST /piggy/add", a.pigAdd)
+	mux.HandleFunc("POST /piggy/delete", a.pigDel)
 	addr := env("ADDR", ":8080")
 	log.Println("listening on", addr)
 	log.Fatal(http.ListenAndServe(addr, mux))
 }
 
 func (a *App) items() ([]Item, error) {
-	rows, err := a.db.Query(`SELECT id,name,amount,every_n,unit,anchor FROM items ORDER BY name COLLATE NOCASE`)
+	rows, err := a.db.Query(`SELECT id,name,amount,every_n,unit,anchor,piggy FROM items ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +134,11 @@ func (a *App) items() ([]Item, error) {
 	for rows.Next() {
 		var it Item
 		var s string
-		if err := rows.Scan(&it.ID, &it.Name, &it.Amount, &it.EveryN, &it.Unit, &s); err != nil {
+		var pig int
+		if err := rows.Scan(&it.ID, &it.Name, &it.Amount, &it.EveryN, &it.Unit, &s, &pig); err != nil {
 			return nil, err
 		}
+		it.Piggy = pig != 0
 		if s != "" {
 			it.Anchor, _ = time.Parse("2006-01-02", s)
 		}
@@ -213,17 +222,29 @@ func (a *App) render(w http.ResponseWriter, page string, v any) {
 
 // plan is everything derived from the items for one month.
 type plan struct {
-	byDay         map[int][]Chip
-	undated       []Chip
-	rows          []Row
-	income, spend int64
-	edit          Form
+	byDay            map[int][]Chip
+	undated          []Chip
+	rows             []Row
+	planned          []Planned // dated piggy deposits this month
+	income, spend    int64
+	pigPlan, pigLeft int64 // planned for the piggy bank / not yet confirmed
+	edit             Form
 }
 
 func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 	items, err := a.items()
 	if err != nil {
 		return nil, err
+	}
+	ents, err := a.pigEntries(first.Format(isoDate), last.Format(isoDate))
+	if err != nil {
+		return nil, err
+	}
+	saved := map[string]pigEntry{} // "itemID|date" -> the deposit that confirms it
+	for _, e := range ents {
+		if e.ItemID > 0 {
+			saved[fmt.Sprintf("%d|%s", e.ItemID, e.Date)] = e
+		}
 	}
 	p := &plan{byDay: map[int][]Chip{}, edit: Form{Sign: "out", EveryN: "1", Unit: "month"}}
 	add := func(c int64) {
@@ -235,20 +256,43 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 	}
 	for _, it := range items {
 		pos := it.Amount > 0
-		row := Row{ID: it.ID, Name: it.Name, Repeat: it.Repeat(), Pos: pos, Next: "—"}
+		row := Row{ID: it.ID, Name: it.Name, Repeat: it.Repeat(), Pos: pos, Piggy: it.Piggy, Next: "—"}
 		if it.Dated() {
 			row.Amount = a.money(it.Amount, true)
 			for _, d := range it.Occurrences(first, last) {
-				p.byDay[d.Day()] = append(p.byDay[d.Day()], Chip{it.ID, it.Name, row.Amount, pos})
-				add(it.Amount)
+				chip := Chip{ID: it.ID, Name: it.Name, Amount: row.Amount, Pos: pos}
+				if it.Piggy {
+					date := d.Format(isoDate)
+					e, done := saved[fmt.Sprintf("%d|%s", it.ID, date)]
+					chip.Piggy, chip.Date, chip.Due, chip.Done = true, date, !d.After(today), done
+					chip.Raw = fmt.Sprintf("%.2f", float64(it.Amount)/100)
+					pl := Planned{ItemID: it.ID, Name: it.Name, Date: d.Format("Mon 2 Jan"), ISO: date, Raw: chip.Raw,
+						Amount: a.money(it.Amount, false), Due: chip.Due, Done: done}
+					p.pigPlan += it.Amount
+					if done {
+						chip.Amount = a.money(e.Amount, true)
+						pl.Saved = a.money(e.Amount, false)
+					} else {
+						p.pigLeft += it.Amount
+					}
+					p.planned = append(p.planned, pl)
+				} else {
+					add(it.Amount)
+				}
+				p.byDay[d.Day()] = append(p.byDay[d.Day()], chip)
 			}
 			if occ := it.Occurrences(today, today.AddDate(2, 0, 0)); len(occ) > 0 {
 				row.Next = occ[0].Format("2 Jan 2006")
 			}
 		} else {
 			row.Amount = "≈ " + a.money(it.Amount, true)
-			p.undated = append(p.undated, Chip{it.ID, it.Name, row.Amount + " " + it.Repeat(), pos})
-			add(it.MonthlyCents())
+			p.undated = append(p.undated, Chip{ID: it.ID, Name: it.Name, Amount: row.Amount + " " + it.Repeat(), Pos: pos, Piggy: it.Piggy})
+			if it.Piggy {
+				p.pigPlan += it.MonthlyCents()
+				p.pigLeft += it.MonthlyCents()
+			} else {
+				add(it.MonthlyCents())
+			}
 		}
 		p.rows = append(p.rows, row)
 		if it.ID == editID {
@@ -257,16 +301,19 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 				unit, n = "once", "1"
 			}
 			sign := "out"
-			if pos {
+			if it.Piggy {
+				sign = "piggy"
+			} else if pos {
 				sign = "in"
 			}
 			anchor := ""
 			if it.Dated() {
-				anchor = it.Anchor.Format("2006-01-02")
+				anchor = it.Anchor.Format(isoDate)
 			}
 			p.edit = Form{it.ID, it.Name, fmt.Sprintf("%.2f", math.Abs(float64(it.Amount))/100), sign, n, unit, anchor}
 		}
 	}
+	sortPlanned(p.planned)
 	return p, nil
 }
 
@@ -295,6 +342,9 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Income, v.Spend = a.money(p.income, false), a.money(p.spend, false)
 	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
+	if p.pigPlan != 0 {
+		v.PigPlan, v.AfterSave = a.money(p.pigPlan, false), a.money(p.income-p.spend-p.pigPlan, true)
+	}
 	a.render(w, "calendar", v)
 }
 
@@ -325,18 +375,23 @@ func safeBack(to, def string) string {
 
 func (a *App) save(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
-	f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r.FormValue("amount")), ",", "."), 64)
-	if name == "" || err != nil {
+	cents, ok := parseCents(r.FormValue("amount"))
+	if name == "" || !ok {
 		http.Error(w, "name and a numeric amount are required", 400)
 		return
 	}
-	cents := int64(math.Round(math.Abs(f) * 100))
-	if r.FormValue("sign") == "out" {
+	// "piggy" is a transfer into the piggy bank: stored positive, flagged.
+	sign := r.FormValue("sign")
+	piggy := 0
+	switch sign {
+	case "out":
 		cents = -cents
+	case "piggy":
+		piggy = 1
 	}
 	anchor := r.FormValue("anchor")
 	if anchor != "" {
-		if _, err := time.Parse("2006-01-02", anchor); err != nil {
+		if _, err := time.Parse(isoDate, anchor); err != nil {
 			http.Error(w, "bad date", 400)
 			return
 		}
@@ -358,11 +413,12 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 			n = 1
 		}
 	}
+	var err error
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	if id > 0 {
-		_, err = a.db.Exec(`UPDATE items SET name=?,amount=?,every_n=?,unit=?,anchor=? WHERE id=?`, name, cents, n, unit, anchor, id)
+		_, err = a.db.Exec(`UPDATE items SET name=?,amount=?,every_n=?,unit=?,anchor=?,piggy=? WHERE id=?`, name, cents, n, unit, anchor, piggy, id)
 	} else {
-		_, err = a.db.Exec(`INSERT INTO items(name,amount,every_n,unit,anchor) VALUES(?,?,?,?,?)`, name, cents, n, unit, anchor)
+		_, err = a.db.Exec(`INSERT INTO items(name,amount,every_n,unit,anchor,piggy) VALUES(?,?,?,?,?,?)`, name, cents, n, unit, anchor, piggy)
 	}
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -374,6 +430,11 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 func (a *App) del(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	if _, err := a.db.Exec(`DELETE FROM items WHERE id=?`, id); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	// deposits already made stay in the piggy bank, they just stop pointing at the item
+	if _, err := a.db.Exec(`UPDATE piggy SET item_id=NULL WHERE item_id=?`, id); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}

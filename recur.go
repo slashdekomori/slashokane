@@ -7,6 +7,8 @@ import (
 )
 
 // Item is the only entity: positive Amount = top-up, negative = spending.
+// Piggy items are transfers into the piggy bank (Amount stays positive): they
+// are neither income nor spending, so the month summary counts them apart.
 // Anchor zero = undated (approximate, counted as a monthly equivalent).
 // EveryN 0 = one-off on Anchor.
 type Item struct {
@@ -16,6 +18,7 @@ type Item struct {
 	EveryN int
 	Unit   string // day | month | year
 	Anchor time.Time
+	Piggy  bool
 }
 
 func (it Item) Dated() bool { return !it.Anchor.IsZero() }

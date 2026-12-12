@@ -4,13 +4,17 @@
 {{if .Undated}}
 <div class="strip">
   <span class="strip-label">Undated, counted monthly</span>
-  {{range .Undated}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
+  {{range .Undated}}<a class="chip {{if .Piggy}}pig{{else if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
 </div>
 {{end}}
 
 <div class="cal">
   {{range .Dows}}<div class="dow">{{.}}</div>{{end}}
-  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
+  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}{{if and .Piggy .Due (not .Done)}}<form class="chip pig due" method="post" action="/piggy/add">
+      <input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="item" value="{{.ID}}"><input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="note" value="{{.Name}}"><input type="hidden" name="kind" value="in">
+      <b><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></b>
+      <span class="pigsave"><input name="amount" value="{{.Raw}}" inputmode="decimal" aria-label="Amount to save"><button>Save</button></span>
+    </form>{{else}}<a class="chip {{if .Piggy}}pig{{if .Done}} done{{end}}{{else if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{if .Done}}✓ {{end}}{{.Amount}}</i></a>{{end}}{{end}}</div>{{end}}</div>{{end}}
 </div>
 
 <h2>This month</h2>
@@ -18,10 +22,12 @@
   <div class="net">
     <span class="klabel">Net</span>
     <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
+    {{if .PigPlan}}<span class="sub">{{.AfterSave}} after saving</span>{{end}}
   </div>
   <div class="side">
     <div><span class="klabel">Top-ups</span><b class="pos">{{.Income}}</b></div>
     <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
+    {{if .PigPlan}}<div><span class="klabel">Planned to piggy bank</span><b class="pig-tx">{{.PigPlan}}</b></div>{{end}}
   </div>
 </div>
 {{end}}
