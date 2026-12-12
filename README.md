@@ -6,7 +6,7 @@ Recurring income and spending on a month calendar, with monthly totals and one l
 
 ## Pages
 
-- **Calendar** (`/`): the month grid and monthly income, spending and piggy bank totals.
+- **Calendar** (`/`): the month grid and monthly income, spending, piggy bank and free money totals.
 - **Piggy bank** (`/piggy`): what is in it now, saved and still planned this month, the average per month, a manual put in / take out form and the month's history.
 - **Items** (`/items`): every item in one list, with the add / edit form.
 

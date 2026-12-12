@@ -76,8 +76,8 @@ type CalendarView struct {
 	Cells              []Cell
 	Undated            []Chip
 	Income, Spend, Net string
-	PigPlan            string
-	NetPos             bool
+	PigPlan, Free      string
+	NetPos, FreePos    bool
 }
 type ItemsView struct {
 	Base
@@ -363,6 +363,8 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
 	v.Income, v.Spend = a.money(p.income, false), a.money(p.spend, false)
 	v.PigPlan = a.money(p.pigPlan, false)
 	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
+	free := p.income - p.spend - p.pigPlan
+	v.Free, v.FreePos = a.money(free, true), free >= 0
 	a.render(w, "calendar", v)
 }
 

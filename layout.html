@@ -134,7 +134,7 @@ td .pigsave{margin:0;justify-content:flex-end}
 td .pigsave input{width:110px;text-align:right}
 .summary.piggy .net strong{color:var(--pig)}
 .sub{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
-.side.three{gap:64px;justify-content:space-around}
+.side.three,.side.four{gap:64px;justify-content:space-around}
 form.pigform{display:grid;grid-template-columns:minmax(110px,1fr) minmax(130px,1fr) minmax(130px,1fr) minmax(160px,2fr) auto;gap:12px;align-items:end;background:var(--card);border:1px solid var(--hair);border-radius:14px;padding:20px}
 button.pigbtn{background:var(--pig);border-color:var(--pig);color:#161616;font-weight:500;padding:0 16px;cursor:pointer}
 button.pigbtn:hover{filter:brightness(1.08)}
@@ -148,7 +148,7 @@ button.pigbtn:hover{filter:brightness(1.08)}
 @media(max-width:760px){
   .summary{flex-direction:column;padding:16px;gap:16px}
   .net{min-width:0;padding-right:0}
-  .side,.side.three{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
+  .side,.side.three,.side.four{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
 }
 @media(max-width:640px){
   body{padding:12px 12px 32px}
@@ -173,7 +173,7 @@ button.pigbtn:hover{filter:brightness(1.08)}
   th,td{padding:10px 12px}
   .items th:nth-child(2),.items td:nth-child(2),.items th:nth-child(3),.items td:nth-child(3){display:none}
   form.add,form.pigform{grid-template-columns:1fr;padding:16px}
-  .side.three{gap:16px}
+  .side.three,.side.four{gap:16px}
 }
 </style>
 </head>

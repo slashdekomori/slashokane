@@ -19,10 +19,11 @@
     <span class="klabel">Net</span>
     <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
   </div>
-  <div class="side three">
+  <div class="side four">
     <div><span class="klabel">Income</span><b class="pos">{{.Income}}</b></div>
     <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
     <div><span class="klabel">Piggy bank</span><b class="pig-tx">{{.PigPlan}}</b></div>
+    <div><span class="klabel">Free money</span><b class="{{if .FreePos}}pos{{else}}neg{{end}}">{{.Free}}</b></div>
   </div>
 </div>
 {{end}}
