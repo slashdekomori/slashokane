@@ -1,0 +1,800 @@
+From 3cf79ee820970c4b213535a29c06282733de8f7d Mon Sep 17 00:00:00 2001
+From: slashdekomori <slashdekomori@proton.me>
+Date: Sat, 12 Dec 2026 17:16:05 +0000
+Subject: [PATCH 2/3] Add a piggy bank
+
+Items get a 'Piggy bank deposit' type. These are transfers: they are kept
+out of Top-ups and Spending, shown in their own colour on the calendar and
+summed as 'Planned to piggy bank'.
+
+On the day a planned deposit comes due its calendar chip turns into an
+amount field with a Save button, so saving more or less than planned is one
+edit. The new /piggy page shows the balance, what was saved and is still
+planned this month, the average per month, a manual put in / take out form
+and the month's history.
+
+Storage: items.piggy column (added automatically to an existing ledger) and
+a piggy(date, amount, note, item_id) log. A unique (item_id, date) index
+makes a double click on Save harmless. Taking out more than the balance is
+refused. Deleting an item keeps its deposits.
+---
+ calendar.html |  10 ++-
+ items.html    |   7 +-
+ layout.html   |  36 ++++++++-
+ main.go       | 117 ++++++++++++++++++++-------
+ piggy.go      | 214 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ piggy.html    |  60 ++++++++++++++
+ piggy_test.go |  48 +++++++++++
+ recur.go      |   3 +
+ 8 files changed, 458 insertions(+), 37 deletions(-)
+ create mode 100644 piggy.go
+ create mode 100644 piggy.html
+ create mode 100644 piggy_test.go
+
+diff --git a/calendar.html b/calendar.html
+index f282919..49e3b6b 100644
+--- a/calendar.html
++++ b/calendar.html
+@@ -4,13 +4,17 @@
+ {{if .Undated}}
+ <div class="strip">
+   <span class="strip-label">Undated, counted monthly</span>
+-  {{range .Undated}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
++  {{range .Undated}}<a class="chip {{if .Piggy}}pig{{else if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
+ </div>
+ {{end}}
+ 
+ <div class="cal">
+   {{range .Dows}}<div class="dow">{{.}}</div>{{end}}
+-  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
++  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}{{if and .Piggy .Due (not .Done)}}<form class="chip pig due" method="post" action="/piggy/add">
++      <input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="item" value="{{.ID}}"><input type="hidden" name="date" value="{{.Date}}"><input type="hidden" name="note" value="{{.Name}}"><input type="hidden" name="kind" value="in">
++      <b><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></b>
++      <span class="pigsave"><input name="amount" value="{{.Raw}}" inputmode="decimal" aria-label="Amount to save"><button>Save</button></span>
++    </form>{{else}}<a class="chip {{if .Piggy}}pig{{if .Done}} done{{end}}{{else if .Pos}}in{{else}}out{{end}}" href="/items?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{if .Done}}✓ {{end}}{{.Amount}}</i></a>{{end}}{{end}}</div>{{end}}</div>{{end}}
+ </div>
+ 
+ <h2>This month</h2>
+@@ -18,10 +22,12 @@
+   <div class="net">
+     <span class="klabel">Net</span>
+     <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
++    {{if .PigPlan}}<span class="sub">{{.AfterSave}} after saving</span>{{end}}
+   </div>
+   <div class="side">
+     <div><span class="klabel">Top-ups</span><b class="pos">{{.Income}}</b></div>
+     <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
++    {{if .PigPlan}}<div><span class="klabel">Planned to piggy bank</span><b class="pig-tx">{{.PigPlan}}</b></div>{{end}}
+   </div>
+ </div>
+ {{end}}
+diff --git a/items.html b/items.html
+index c96a6ad..0ee954f 100644
+--- a/items.html
++++ b/items.html
+@@ -2,12 +2,12 @@
+ <h1>{{.Heading}}</h1>
+ 
+ <h2>All items</h2>
+-<div class="tablewrap">
++<div class="tablewrap items">
+ <table>
+   <tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th></th></tr>
+   {{range .Rows}}<tr>
+     <td><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td>{{.Next}}</td>
+-    <td class="r {{if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
++    <td class="r {{if .Piggy}}pig-tx{{else if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
+     <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Delete</button></form></td>
+   </tr>{{else}}<tr><td colspan="5">Nothing yet. Add your first item below.</td></tr>{{end}}
+ </table>
+@@ -22,6 +22,7 @@
+   <label>Type<select name="sign">
+     <option value="out"{{if eq .Edit.Sign "out"}} selected{{end}}>Spending</option>
+     <option value="in"{{if eq .Edit.Sign "in"}} selected{{end}}>Top-up</option>
++    <option value="piggy"{{if eq .Edit.Sign "piggy"}} selected{{end}}>Piggy bank deposit</option>
+   </select></label>
+   <label>Every<input type="number" min="1" name="every_n" value="{{.Edit.EveryN}}"></label>
+   <label>Unit<select name="unit">
+@@ -36,5 +37,5 @@
+     {{if .Edit.ID}}<a class="cancel" href="/items?m={{.Month}}">Cancel</a>{{end}}
+   </div>
+ </form>
+-<p class="form-hint">Leave the first payment empty for an item without a fixed date.</p>
++<p class="form-hint">Leave the first payment empty for an item without a fixed date. Piggy bank deposits are not counted as spending.</p>
+ {{end}}
+diff --git a/layout.html b/layout.html
+index 15ca510..ae66082 100644
+--- a/layout.html
++++ b/layout.html
+@@ -23,6 +23,8 @@
+   --in-bg:#18221e;
+   --out:#b5a5e2;
+   --out-bg:#221e2f;
++  --pig:#e0b45a;
++  --pig-bg:#262010;
+   --ease:cubic-bezier(.22,1,.36,1);
+ }
+ *{box-sizing:border-box}
+@@ -115,15 +117,39 @@ button.primary:hover{background:#fff}
+ .form-hint{margin:8px 0 0;font-size:12px;color:var(--mu)}
+ :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+ 
++/* piggy bank */
++.pig-tx{color:var(--pig)}
++.mu{color:var(--mu)}
++.chip.pig{background:var(--pig-bg);border-color:rgba(224,180,90,.16)}
++.chip.pig:hover{background:#2e2713;border-color:rgba(224,180,90,.3)}
++.chip.pig i{color:var(--pig)}
++.chip.pig.done{opacity:.6}
++.chip.pig.due{padding:6px 8px}
++.chip.pig.due:hover{background:var(--pig-bg);border-color:rgba(224,180,90,.16)}
++.chip.pig.due b a:hover{text-decoration:underline;text-underline-offset:2px}
++.pigsave{display:flex;gap:4px;margin-top:4px}
++.pigsave input{height:26px;padding:2px 6px;font-size:12px;width:100%;min-width:0}
++.pigsave button{height:26px;padding:0 10px;font-size:12px;cursor:pointer;color:var(--pig);border-color:rgba(224,180,90,.3);background:transparent}
++.pigsave button:hover{background:var(--pig-bg)}
++td .pigsave{margin:0;justify-content:flex-end}
++td .pigsave input{width:110px;text-align:right}
++.summary.piggy .net strong{color:var(--pig)}
++.sub{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
++.side.three{gap:64px;justify-content:space-around}
++form.pigform{display:grid;grid-template-columns:minmax(110px,1fr) minmax(130px,1fr) minmax(130px,1fr) minmax(160px,2fr) auto;gap:12px;align-items:end;background:var(--card);border:1px solid var(--hair);border-radius:14px;padding:20px}
++button.pigbtn{background:var(--pig);border-color:var(--pig);color:#161616;font-weight:500;padding:0 16px;cursor:pointer}
++button.pigbtn:hover{filter:brightness(1.08)}
++
+ @media(max-width:1024px){
+-  form.add{grid-template-columns:1fr 1fr}
++  form.add,form.pigform{grid-template-columns:1fr 1fr}
++  form.pigform .actions{grid-column:1/-1}
+   label.field-name{grid-column:1/-1}
+   .actions{grid-column:1/-1}
+ }
+ @media(max-width:760px){
+   .summary{flex-direction:column;padding:16px;gap:16px}
+   .net{min-width:0;padding-right:0}
+-  .side{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
++  .side,.side.three{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-left:0;border-top:1px solid var(--hair);padding:16px 0 0}
+ }
+ @media(max-width:640px){
+   body{padding:12px 12px 32px}
+@@ -146,8 +172,9 @@ button.primary:hover{background:#fff}
+   .summary .net strong{font-size:28px}
+   .side b{font-size:18px}
+   th,td{padding:10px 12px}
+-  th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){display:none}
+-  form.add{grid-template-columns:1fr;padding:16px}
++  .items th:nth-child(2),.items td:nth-child(2),.items th:nth-child(3),.items td:nth-child(3){display:none}
++  form.add,form.pigform{grid-template-columns:1fr;padding:16px}
++  .side.three{gap:16px}
+ }
+ </style>
+ </head>
+@@ -156,6 +183,7 @@ button.primary:hover{background:#fff}
+   <a class="brand" href="/" aria-label="okane, calendar"><span class="slash" aria-hidden="true">/</span>okane</a>
+   <nav class="pages" aria-label="Pages">
+     <a href="/?m={{.Month}}"{{if eq .Page "calendar"}} class="on" aria-current="page"{{end}}>Calendar</a>
++    <a href="/piggy?m={{.Month}}"{{if eq .Page "piggy"}} class="on" aria-current="page"{{end}}>Piggy bank</a>
+     <a href="/items?m={{.Month}}"{{if eq .Page "items"}} class="on" aria-current="page"{{end}}>Items</a>
+   </nav>
+   {{if .MonthNav}}<nav class="monthnav" aria-label="Month">
+diff --git a/main.go b/main.go
+index bb8712f..4320959 100644
+--- a/main.go
++++ b/main.go
+@@ -40,10 +40,13 @@ type App struct {
+ }
+ 
+ type Chip struct {
+-	ID     int64
+-	Name   string
+-	Amount string
+-	Pos    bool
++	ID           int64
++	Name, Amount string
++	Pos          bool
++	// Piggy chips: Date is ISO, Raw the amount as a plain number for the input,
++	// Due means the day has come, Done that a deposit already confirms it.
++	Piggy, Due, Done bool
++	Date, Raw        string
+ }
+ type Cell struct {
+ 	Day          int
+@@ -53,7 +56,7 @@ type Cell struct {
+ type Row struct {
+ 	ID                         int64
+ 	Name, Amount, Repeat, Next string
+-	Pos                        bool
++	Pos, Piggy                 bool
+ }
+ type Form struct {
+ 	ID                                       int64
+@@ -75,6 +78,7 @@ type CalendarView struct {
+ 	Undated            []Chip
+ 	Income, Spend, Net string
+ 	NetPos             bool
++	PigPlan, AfterSave string // empty when nothing is planned for the piggy bank
+ }
+ type ItemsView struct {
+ 	Base
+@@ -99,26 +103,29 @@ func main() {
+ 		log.Fatal(err)
+ 	}
+ 	db.SetMaxOpenConns(1)
+-	if _, err := db.Exec(schema); err != nil {
++	if err := migrate(db); err != nil {
+ 		log.Fatal(err)
+ 	}
+ 	cur := env("CURRENCY", "RUB")
+ 	a := &App{db: db, pages: map[string]*template.Template{}, cur: cur, sym: currencySymbol(cur)}
+-	for _, p := range []string{"calendar", "items"} {
++	for _, p := range []string{"calendar", "piggy", "items"} {
+ 		a.pages[p] = template.Must(template.ParseFS(tplFS, "layout.html", p+".html"))
+ 	}
+ 	mux := http.NewServeMux()
+ 	mux.HandleFunc("GET /{$}", a.calendar)
++	mux.HandleFunc("GET /piggy", a.piggyPage)
+ 	mux.HandleFunc("GET /items", a.itemsPage)
+ 	mux.HandleFunc("POST /save", a.save)
+ 	mux.HandleFunc("POST /delete", a.del)
++	mux.HandleFunc("POST /piggy/add", a.pigAdd)
++	mux.HandleFunc("POST /piggy/delete", a.pigDel)
+ 	addr := env("ADDR", ":8080")
+ 	log.Println("listening on", addr)
+ 	log.Fatal(http.ListenAndServe(addr, mux))
+ }
+ 
+ func (a *App) items() ([]Item, error) {
+-	rows, err := a.db.Query(`SELECT id,name,amount,every_n,unit,anchor FROM items ORDER BY name COLLATE NOCASE`)
++	rows, err := a.db.Query(`SELECT id,name,amount,every_n,unit,anchor,piggy FROM items ORDER BY name COLLATE NOCASE`)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -127,9 +134,11 @@ func (a *App) items() ([]Item, error) {
+ 	for rows.Next() {
+ 		var it Item
+ 		var s string
+-		if err := rows.Scan(&it.ID, &it.Name, &it.Amount, &it.EveryN, &it.Unit, &s); err != nil {
++		var pig int
++		if err := rows.Scan(&it.ID, &it.Name, &it.Amount, &it.EveryN, &it.Unit, &s, &pig); err != nil {
+ 			return nil, err
+ 		}
++		it.Piggy = pig != 0
+ 		if s != "" {
+ 			it.Anchor, _ = time.Parse("2006-01-02", s)
+ 		}
+@@ -213,11 +222,13 @@ func (a *App) render(w http.ResponseWriter, page string, v any) {
+ 
+ // plan is everything derived from the items for one month.
+ type plan struct {
+-	byDay         map[int][]Chip
+-	undated       []Chip
+-	rows          []Row
+-	income, spend int64
+-	edit          Form
++	byDay            map[int][]Chip
++	undated          []Chip
++	rows             []Row
++	planned          []Planned // dated piggy deposits this month
++	income, spend    int64
++	pigPlan, pigLeft int64 // planned for the piggy bank / not yet confirmed
++	edit             Form
+ }
+ 
+ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
+@@ -225,6 +236,16 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
+ 	if err != nil {
+ 		return nil, err
+ 	}
++	ents, err := a.pigEntries(first.Format(isoDate), last.Format(isoDate))
++	if err != nil {
++		return nil, err
++	}
++	saved := map[string]pigEntry{} // "itemID|date" -> the deposit that confirms it
++	for _, e := range ents {
++		if e.ItemID > 0 {
++			saved[fmt.Sprintf("%d|%s", e.ItemID, e.Date)] = e
++		}
++	}
+ 	p := &plan{byDay: map[int][]Chip{}, edit: Form{Sign: "out", EveryN: "1", Unit: "month"}}
+ 	add := func(c int64) {
+ 		if c > 0 {
+@@ -235,20 +256,43 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
+ 	}
+ 	for _, it := range items {
+ 		pos := it.Amount > 0
+-		row := Row{ID: it.ID, Name: it.Name, Repeat: it.Repeat(), Pos: pos, Next: "—"}
++		row := Row{ID: it.ID, Name: it.Name, Repeat: it.Repeat(), Pos: pos, Piggy: it.Piggy, Next: "—"}
+ 		if it.Dated() {
+ 			row.Amount = a.money(it.Amount, true)
+ 			for _, d := range it.Occurrences(first, last) {
+-				p.byDay[d.Day()] = append(p.byDay[d.Day()], Chip{it.ID, it.Name, row.Amount, pos})
+-				add(it.Amount)
++				chip := Chip{ID: it.ID, Name: it.Name, Amount: row.Amount, Pos: pos}
++				if it.Piggy {
++					date := d.Format(isoDate)
++					e, done := saved[fmt.Sprintf("%d|%s", it.ID, date)]
++					chip.Piggy, chip.Date, chip.Due, chip.Done = true, date, !d.After(today), done
++					chip.Raw = fmt.Sprintf("%.2f", float64(it.Amount)/100)
++					pl := Planned{ItemID: it.ID, Name: it.Name, Date: d.Format("Mon 2 Jan"), ISO: date, Raw: chip.Raw,
++						Amount: a.money(it.Amount, false), Due: chip.Due, Done: done}
++					p.pigPlan += it.Amount
++					if done {
++						chip.Amount = a.money(e.Amount, true)
++						pl.Saved = a.money(e.Amount, false)
++					} else {
++						p.pigLeft += it.Amount
++					}
++					p.planned = append(p.planned, pl)
++				} else {
++					add(it.Amount)
++				}
++				p.byDay[d.Day()] = append(p.byDay[d.Day()], chip)
+ 			}
+ 			if occ := it.Occurrences(today, today.AddDate(2, 0, 0)); len(occ) > 0 {
+ 				row.Next = occ[0].Format("2 Jan 2006")
+ 			}
+ 		} else {
+ 			row.Amount = "≈ " + a.money(it.Amount, true)
+-			p.undated = append(p.undated, Chip{it.ID, it.Name, row.Amount + " " + it.Repeat(), pos})
+-			add(it.MonthlyCents())
++			p.undated = append(p.undated, Chip{ID: it.ID, Name: it.Name, Amount: row.Amount + " " + it.Repeat(), Pos: pos, Piggy: it.Piggy})
++			if it.Piggy {
++				p.pigPlan += it.MonthlyCents()
++				p.pigLeft += it.MonthlyCents()
++			} else {
++				add(it.MonthlyCents())
++			}
+ 		}
+ 		p.rows = append(p.rows, row)
+ 		if it.ID == editID {
+@@ -257,16 +301,19 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
+ 				unit, n = "once", "1"
+ 			}
+ 			sign := "out"
+-			if pos {
++			if it.Piggy {
++				sign = "piggy"
++			} else if pos {
+ 				sign = "in"
+ 			}
+ 			anchor := ""
+ 			if it.Dated() {
+-				anchor = it.Anchor.Format("2006-01-02")
++				anchor = it.Anchor.Format(isoDate)
+ 			}
+ 			p.edit = Form{it.ID, it.Name, fmt.Sprintf("%.2f", math.Abs(float64(it.Amount))/100), sign, n, unit, anchor}
+ 		}
+ 	}
++	sortPlanned(p.planned)
+ 	return p, nil
+ }
+ 
+@@ -295,6 +342,9 @@ func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 	v.Income, v.Spend = a.money(p.income, false), a.money(p.spend, false)
+ 	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
++	if p.pigPlan != 0 {
++		v.PigPlan, v.AfterSave = a.money(p.pigPlan, false), a.money(p.income-p.spend-p.pigPlan, true)
++	}
+ 	a.render(w, "calendar", v)
+ }
+ 
+@@ -325,18 +375,23 @@ func safeBack(to, def string) string {
+ 
+ func (a *App) save(w http.ResponseWriter, r *http.Request) {
+ 	name := strings.TrimSpace(r.FormValue("name"))
+-	f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r.FormValue("amount")), ",", "."), 64)
+-	if name == "" || err != nil {
++	cents, ok := parseCents(r.FormValue("amount"))
++	if name == "" || !ok {
+ 		http.Error(w, "name and a numeric amount are required", 400)
+ 		return
+ 	}
+-	cents := int64(math.Round(math.Abs(f) * 100))
+-	if r.FormValue("sign") == "out" {
++	// "piggy" is a transfer into the piggy bank: stored positive, flagged.
++	sign := r.FormValue("sign")
++	piggy := 0
++	switch sign {
++	case "out":
+ 		cents = -cents
++	case "piggy":
++		piggy = 1
+ 	}
+ 	anchor := r.FormValue("anchor")
+ 	if anchor != "" {
+-		if _, err := time.Parse("2006-01-02", anchor); err != nil {
++		if _, err := time.Parse(isoDate, anchor); err != nil {
+ 			http.Error(w, "bad date", 400)
+ 			return
+ 		}
+@@ -358,11 +413,12 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
+ 			n = 1
+ 		}
+ 	}
++	var err error
+ 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+ 	if id > 0 {
+-		_, err = a.db.Exec(`UPDATE items SET name=?,amount=?,every_n=?,unit=?,anchor=? WHERE id=?`, name, cents, n, unit, anchor, id)
++		_, err = a.db.Exec(`UPDATE items SET name=?,amount=?,every_n=?,unit=?,anchor=?,piggy=? WHERE id=?`, name, cents, n, unit, anchor, piggy, id)
+ 	} else {
+-		_, err = a.db.Exec(`INSERT INTO items(name,amount,every_n,unit,anchor) VALUES(?,?,?,?,?)`, name, cents, n, unit, anchor)
++		_, err = a.db.Exec(`INSERT INTO items(name,amount,every_n,unit,anchor,piggy) VALUES(?,?,?,?,?,?)`, name, cents, n, unit, anchor, piggy)
+ 	}
+ 	if err != nil {
+ 		http.Error(w, err.Error(), 500)
+@@ -377,5 +433,10 @@ func (a *App) del(w http.ResponseWriter, r *http.Request) {
+ 		http.Error(w, err.Error(), 500)
+ 		return
+ 	}
++	// deposits already made stay in the piggy bank, they just stop pointing at the item
++	if _, err := a.db.Exec(`UPDATE piggy SET item_id=NULL WHERE item_id=?`, id); err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
+ 	back(w, r, "/items")
+ }
+diff --git a/piggy.go b/piggy.go
+new file mode 100644
+index 0000000..2e8b4d9
+--- /dev/null
++++ b/piggy.go
+@@ -0,0 +1,214 @@
++package main
++
++import (
++	"database/sql"
++	"math"
++	"net/http"
++	"sort"
++	"strconv"
++	"strings"
++	"time"
++)
++
++// The piggy bank is a plain log: positive amounts went in, negative came
++// out. A deposit that confirms a planned (recurring) piggy item carries that
++// item's id, which is what turns its calendar chip into "saved".
++const piggySchema = `CREATE TABLE IF NOT EXISTS piggy(
++ id INTEGER PRIMARY KEY,
++ date TEXT NOT NULL,            -- YYYY-MM-DD
++ amount INTEGER NOT NULL,       -- cents, negative = taken out
++ note TEXT NOT NULL DEFAULT '',
++ item_id INTEGER                -- planned item this deposit confirms, if any
++)`
++
++const piggyIndex = `CREATE UNIQUE INDEX IF NOT EXISTS piggy_item_date ON piggy(item_id, date) WHERE item_id IS NOT NULL`
++
++const isoDate = "2006-01-02"
++
++// migrate creates the tables and upgrades a ledger made before the piggy bank.
++func migrate(db *sql.DB) error {
++	for _, q := range []string{schema, piggySchema, piggyIndex} {
++		if _, err := db.Exec(q); err != nil {
++			return err
++		}
++	}
++	var n int
++	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('items') WHERE name='piggy'`).Scan(&n); err != nil {
++		return err
++	}
++	if n == 0 {
++		_, err := db.Exec(`ALTER TABLE items ADD COLUMN piggy INTEGER NOT NULL DEFAULT 0`)
++		return err
++	}
++	return nil
++}
++
++type pigEntry struct {
++	ID, Amount, ItemID int64
++	Date, Note         string
++}
++
++// pigEntries returns the log between two ISO dates, newest first.
++func (a *App) pigEntries(from, to string) ([]pigEntry, error) {
++	rows, err := a.db.Query(`SELECT id,date,amount,note,COALESCE(item_id,0) FROM piggy WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC`, from, to)
++	if err != nil {
++		return nil, err
++	}
++	defer rows.Close()
++	var out []pigEntry
++	for rows.Next() {
++		var e pigEntry
++		if err := rows.Scan(&e.ID, &e.Date, &e.Amount, &e.Note, &e.ItemID); err != nil {
++			return nil, err
++		}
++		out = append(out, e)
++	}
++	return out, rows.Err()
++}
++
++// pigTotals returns the balance and the first and last entry dates ("" if none).
++func (a *App) pigTotals() (bal int64, first, last string, err error) {
++	err = a.db.QueryRow(`SELECT COALESCE(SUM(amount),0), COALESCE(MIN(date),''), COALESCE(MAX(date),'') FROM piggy`).Scan(&bal, &first, &last)
++	return
++}
++
++// pigAvg is the balance spread over the months since the first entry
++// (that month and the current one both count).
++func pigAvg(balance int64, first string, today time.Time) int64 {
++	f, err := time.Parse(isoDate, first)
++	if err != nil {
++		return 0
++	}
++	months := (today.Year()-f.Year())*12 + int(today.Month()) - int(f.Month()) + 1
++	if months < 1 {
++		months = 1
++	}
++	return int64(math.Round(float64(balance) / float64(months)))
++}
++
++// parseCents reads "12", "12.5" or "12,50" as a positive number of cents.
++func parseCents(s string) (int64, bool) {
++	f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(s), ",", "."), 64)
++	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
++		return 0, false
++	}
++	return int64(math.Round(math.Abs(f) * 100)), true
++}
++
++type Planned struct {
++	ItemID               int64
++	Name, Date, ISO, Raw string
++	Amount, Saved        string
++	Due, Done            bool
++}
++type Entry struct {
++	ID         int64
++	Date, Note string
++	Amount     string
++	Pos        bool
++}
++type PiggyView struct {
++	Base
++	Balance, Last, Saved, Left, Avg, Today string
++	Planned                                []Planned
++	Entries                                []Entry
++}
++
++func (a *App) piggyPage(w http.ResponseWriter, r *http.Request) {
++	today := dateOnly(time.Now())
++	b, first, last := a.base(r, "piggy", "Piggy bank", "/piggy", true)
++	p, err := a.plan(first, last, today, 0)
++	if err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
++	bal, firstDate, lastDate, err := a.pigTotals()
++	if err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
++	ents, err := a.pigEntries(first.Format(isoDate), last.Format(isoDate))
++	if err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
++	v := PiggyView{Base: b, Balance: a.money(bal, false), Today: today.Format(isoDate), Planned: p.planned,
++		Left: a.money(p.pigLeft, false), Avg: a.money(pigAvg(bal, firstDate, today), bal < 0)}
++	if lastDate != "" {
++		if t, err := time.Parse(isoDate, lastDate); err == nil {
++			v.Last = t.Format("2 Jan 2006")
++		}
++	}
++	var saved int64
++	for _, e := range ents {
++		saved += e.Amount
++		d, _ := time.Parse(isoDate, e.Date)
++		v.Entries = append(v.Entries, Entry{ID: e.ID, Date: d.Format("2 Jan 2006"), Note: e.Note, Amount: a.money(e.Amount, true), Pos: e.Amount > 0})
++	}
++	v.Saved = a.money(saved, saved < 0)
++	a.render(w, "piggy", v)
++}
++
++func (a *App) pigAdd(w http.ResponseWriter, r *http.Request) {
++	cents, ok := parseCents(r.FormValue("amount"))
++	if !ok || cents == 0 {
++		http.Error(w, "a positive amount is required", 400)
++		return
++	}
++	date := r.FormValue("date")
++	if date == "" {
++		date = dateOnly(time.Now()).Format(isoDate)
++	}
++	if _, err := time.Parse(isoDate, date); err != nil {
++		http.Error(w, "bad date", 400)
++		return
++	}
++	note := strings.TrimSpace(r.FormValue("note"))
++	if len(note) > 200 {
++		note = note[:200]
++	}
++	var item any // NULL unless this confirms a planned piggy item
++	amount := cents
++	if r.FormValue("kind") == "out" {
++		bal, _, _, err := a.pigTotals()
++		if err != nil {
++			http.Error(w, err.Error(), 500)
++			return
++		}
++		if cents > bal {
++			http.Error(w, "there is not that much in the piggy bank", 400)
++			return
++		}
++		amount = -cents
++	} else if id, _ := strconv.ParseInt(r.FormValue("item"), 10, 64); id > 0 {
++		var n int
++		a.db.QueryRow(`SELECT COUNT(*) FROM items WHERE id=? AND piggy=1`, id).Scan(&n)
++		if n == 1 {
++			item = id
++		}
++	}
++	// OR IGNORE: a double click on "Save" must not deposit the same day twice.
++	if _, err := a.db.Exec(`INSERT OR IGNORE INTO piggy(date,amount,note,item_id) VALUES(?,?,?,?)`, date, amount, note, item); err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
++	back(w, r, "/piggy")
++}
++
++func (a *App) pigDel(w http.ResponseWriter, r *http.Request) {
++	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
++	if _, err := a.db.Exec(`DELETE FROM piggy WHERE id=?`, id); err != nil {
++		http.Error(w, err.Error(), 500)
++		return
++	}
++	back(w, r, "/piggy")
++}
++
++func sortPlanned(p []Planned) {
++	sort.SliceStable(p, func(i, j int) bool {
++		if p[i].ISO != p[j].ISO {
++			return p[i].ISO < p[j].ISO
++		}
++		return p[i].Name < p[j].Name
++	})
++}
+diff --git a/piggy.html b/piggy.html
+new file mode 100644
+index 0000000..42537fe
+--- /dev/null
++++ b/piggy.html
+@@ -0,0 +1,60 @@
++{{define "content"}}
++<h1>{{.Heading}}</h1>
++
++<div class="summary piggy">
++  <div class="net">
++    <span class="klabel">In the piggy bank now</span>
++    <strong>{{.Balance}}</strong>
++    {{if .Last}}<span class="sub">last change {{.Last}}</span>{{end}}
++  </div>
++  <div class="side three">
++    <div><span class="klabel">Saved in {{.Title}}</span><b class="pig-tx">{{.Saved}}</b></div>
++    <div><span class="klabel">Still planned in {{.Title}}</span><b>{{.Left}}</b></div>
++    <div><span class="klabel">Average per month</span><b>{{.Avg}}</b></div>
++  </div>
++</div>
++
++{{if .Planned}}
++<h2>Planned in {{.Title}}</h2>
++<div class="tablewrap">
++<table>
++  <tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>
++  {{range .Planned}}<tr>
++    <td>{{.Date}}</td>
++    <td><a href="/items?m={{$.Month}}&edit={{.ItemID}}#form">{{.Name}}</a></td>
++    <td class="r">{{if .Done}}<span class="pig-tx">✓ saved {{.Saved}}</span>{{else if .Due}}<form class="pigsave" method="post" action="/piggy/add">
++      <input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="item" value="{{.ItemID}}"><input type="hidden" name="date" value="{{.ISO}}"><input type="hidden" name="note" value="{{.Name}}"><input type="hidden" name="kind" value="in">
++      <input name="amount" value="{{.Raw}}" inputmode="decimal" aria-label="Amount to save"><button>Save</button></form>{{else}}<span class="mu">{{.Amount}} planned</span>{{end}}</td>
++  </tr>{{end}}
++</table>
++</div>
++<p class="form-hint">Change the amount before pressing Save if you saved more or less than planned.</p>
++{{end}}
++
++<h2>Put in or take out</h2>
++<form class="pigform" method="post" action="/piggy/add">
++  <input type="hidden" name="back" value="{{.Back}}">
++  <label>Amount<input name="amount" inputmode="decimal" required placeholder="0"></label>
++  <label>Action<select name="kind">
++    <option value="in">Put in</option>
++    <option value="out">Take out</option>
++  </select></label>
++  <label>Date<input type="date" name="date" value="{{.Today}}"></label>
++  <label>Note<input name="note" placeholder="optional"></label>
++  <div class="actions"><button class="pigbtn">Add</button></div>
++</form>
++
++<h2>History, {{.Title}}</h2>
++{{if .Entries}}
++<div class="tablewrap">
++<table>
++  <tr><th>Date</th><th>Note</th><th class="r">Amount</th><th></th></tr>
++  {{range .Entries}}<tr>
++    <td>{{.Date}}</td><td>{{.Note}}</td>
++    <td class="r {{if .Pos}}pig-tx{{else}}neg{{end}}">{{.Amount}}</td>
++    <td class="r"><form method="post" action="/piggy/delete" onsubmit="return confirm('Remove this entry?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Remove</button></form></td>
++  </tr>{{end}}
++</table>
++</div>
++{{else}}<p class="form-hint">Nothing recorded in {{.Title}}.</p>{{end}}
++{{end}}
+diff --git a/piggy_test.go b/piggy_test.go
+new file mode 100644
+index 0000000..ea7b7a0
+--- /dev/null
++++ b/piggy_test.go
+@@ -0,0 +1,48 @@
++package main
++
++import "testing"
++
++func TestParseCents(t *testing.T) {
++	cases := []struct {
++		in   string
++		want int64
++		ok   bool
++	}{
++		{"12", 1200, true},
++		{"12.5", 1250, true},
++		{" 12,50 ", 1250, true},
++		{"-7.25", 725, true}, // sign comes from the form's type, not the number
++		{"0.1", 10, true},
++		{"abc", 0, false},
++		{"", 0, false},
++		{"NaN", 0, false},
++		{"Inf", 0, false},
++	}
++	for _, c := range cases {
++		got, ok := parseCents(c.in)
++		if got != c.want || ok != c.ok {
++			t.Errorf("parseCents(%q) = %d, %v; want %d, %v", c.in, got, ok, c.want, c.ok)
++		}
++	}
++}
++
++func TestPigAvg(t *testing.T) {
++	today := d(2026, 12, 12)
++	cases := []struct {
++		bal   int64
++		first string
++		want  int64
++	}{
++		{500000, "", 0},                // no entries yet
++		{300000, "2026-12-04", 300000}, // first month counts as one
++		{300000, "2026-11-30", 150000}, // Nov + Dec
++		{100000, "2026-10-01", 33333},  // rounds
++		{-5000, "2026-11-01", -2500},
++		{100000, "2027-03-01", 100000}, // a future first entry never divides by < 1
++	}
++	for _, c := range cases {
++		if got := pigAvg(c.bal, c.first, today); got != c.want {
++			t.Errorf("pigAvg(%d, %q) = %d, want %d", c.bal, c.first, got, c.want)
++		}
++	}
++}
+diff --git a/recur.go b/recur.go
+index 0c45a10..6d74b87 100644
+--- a/recur.go
++++ b/recur.go
+@@ -7,6 +7,8 @@ import (
+ )
+ 
+ // Item is the only entity: positive Amount = top-up, negative = spending.
++// Piggy items are transfers into the piggy bank (Amount stays positive): they
++// are neither income nor spending, so the month summary counts them apart.
+ // Anchor zero = undated (approximate, counted as a monthly equivalent).
+ // EveryN 0 = one-off on Anchor.
+ type Item struct {
+@@ -16,6 +18,7 @@ type Item struct {
+ 	EveryN int
+ 	Unit   string // day | month | year
+ 	Anchor time.Time
++	Piggy  bool
+ }
+ 
+ func (it Item) Dated() bool { return !it.Anchor.IsZero() }
+-- 
+2.43.0
+
