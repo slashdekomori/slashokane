@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#161616">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23161616'/%3E%3Cpath d='M19 7 12 25' stroke='%23a1a1a1' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
-<title>slashokane · {{.Title}}</title>
+<title>slashokane · {{.Heading}}</title>
 <style>
 :root{
   color-scheme:dark;
@@ -39,7 +39,7 @@ h2{font-size:14px;font-weight:500;margin:32px 0 12px}
 .neg{color:var(--out)}
 
 /* top bar */
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:32px}
+.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 16px;min-height:32px}
 .brand{display:inline-flex;align-items:baseline;gap:0;font-size:14px;font-weight:500;color:var(--tx2);transition:color .15s var(--ease)}
 .brand:hover{color:var(--tx)}
 .brand .slash{color:inherit}
@@ -47,6 +47,11 @@ h2{font-size:14px;font-weight:500;margin:32px 0 12px}
 .navbtn{display:inline-flex;align-items:center;justify-content:center;height:32px;min-width:32px;padding:0 12px;border:1px solid var(--hair);border-radius:8px;color:var(--tx2);font-size:13px;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)}
 .navbtn:hover{background:var(--raise);border-color:var(--hair-strong);color:var(--tx)}
 .navbtn.icon{padding:0;width:32px}
+
+.pages{display:flex;gap:2px;margin-right:auto;margin-left:20px}
+.pages a{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:8px;color:var(--mu);font-size:13px;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.pages a:hover{color:var(--tx)}
+.pages a.on{background:var(--raise);color:var(--tx)}
 
 /* undated strip */
 .strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}
@@ -148,74 +153,18 @@ button.primary:hover{background:#fff}
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/" aria-label="okane, this month"><span class="slash" aria-hidden="true">/</span>okane</a>
-  <nav class="monthnav" aria-label="Month">
-    <a class="navbtn icon" href="/?m={{.Prev}}" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></a>
-    <a class="navbtn" href="/">Today</a>
-    <a class="navbtn icon" href="/?m={{.Next}}" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
+  <a class="brand" href="/" aria-label="okane, calendar"><span class="slash" aria-hidden="true">/</span>okane</a>
+  <nav class="pages" aria-label="Pages">
+    <a href="/?m={{.Month}}"{{if eq .Page "calendar"}} class="on" aria-current="page"{{end}}>Calendar</a>
+    <a href="/items?m={{.Month}}"{{if eq .Page "items"}} class="on" aria-current="page"{{end}}>Items</a>
   </nav>
+  {{if .MonthNav}}<nav class="monthnav" aria-label="Month">
+    <a class="navbtn icon" href="{{.Path}}?m={{.Prev}}" aria-label="Previous month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></a>
+    <a class="navbtn" href="{{.Path}}">Today</a>
+    <a class="navbtn icon" href="{{.Path}}?m={{.Next}}" aria-label="Next month"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
+  </nav>{{end}}
 </header>
 
-<h1>{{.Title}}</h1>
-
-{{if .Undated}}
-<div class="strip">
-  <span class="strip-label">Undated, counted monthly</span>
-  {{range .Undated}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}
-</div>
-{{end}}
-
-<div class="cal">
-  {{range .Dows}}<div class="dow">{{.}}</div>{{end}}
-  {{range .Cells}}<div class="cell{{if or .Chips .Today}} has-items{{end}}{{if .Today}} is-today{{end}}{{if .Blank}} blank{{end}}">{{if not .Blank}}<span class="d{{if .Today}} today{{end}}">{{.Day}}</span><div class="chips">{{range .Chips}}<a class="chip {{if .Pos}}in{{else}}out{{end}}" href="/?m={{$.Month}}&edit={{.ID}}#form"><b>{{.Name}}</b><i>{{.Amount}}</i></a>{{end}}</div>{{end}}</div>{{end}}
-</div>
-
-<h2>This month</h2>
-<div class="summary">
-  <div class="net">
-    <span class="klabel">Net</span>
-    <strong class="{{if .NetPos}}pos{{else}}neg{{end}}">{{.Net}}</strong>
-  </div>
-  <div class="side">
-    <div><span class="klabel">Top-ups</span><b class="pos">{{.Income}}</b></div>
-    <div><span class="klabel">Spending</span><b class="neg">{{.Spend}}</b></div>
-  </div>
-</div>
-
-<h2>All items</h2>
-<div class="tablewrap">
-<table>
-  <tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th></th></tr>
-  {{range .Rows}}<tr>
-    <td><a href="/?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td>{{.Next}}</td>
-    <td class="r {{if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
-    <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Delete</button></form></td>
-  </tr>{{else}}<tr><td colspan="5">Nothing yet. Add your first item below.</td></tr>{{end}}
-</table>
-</div>
-
-<h2 id="form">{{if .Edit.ID}}Edit item{{else}}Add item{{end}}</h2>
-<form class="add" method="post" action="/save">
-  <input type="hidden" name="id" value="{{.Edit.ID}}">
-  <label class="field-name">Name<input name="name" required value="{{.Edit.Name}}"></label>
-  <label>Amount<input name="amount" inputmode="decimal" required value="{{.Edit.Amount}}"></label>
-  <label>Type<select name="sign">
-    <option value="out"{{if eq .Edit.Sign "out"}} selected{{end}}>Spending</option>
-    <option value="in"{{if eq .Edit.Sign "in"}} selected{{end}}>Top-up</option>
-  </select></label>
-  <label>Every<input type="number" min="1" name="every_n" value="{{.Edit.EveryN}}"></label>
-  <label>Unit<select name="unit">
-    <option value="day"{{if eq .Edit.Unit "day"}} selected{{end}}>days</option>
-    <option value="month"{{if eq .Edit.Unit "month"}} selected{{end}}>months</option>
-    <option value="year"{{if eq .Edit.Unit "year"}} selected{{end}}>years</option>
-    <option value="once"{{if eq .Edit.Unit "once"}} selected{{end}}>one-off</option>
-  </select></label>
-  <label>First payment<input type="date" name="anchor" value="{{.Edit.Anchor}}"></label>
-  <div class="actions">
-    <button class="primary">Save</button>
-    {{if .Edit.ID}}<a class="cancel" href="/?m={{.Month}}">Cancel</a>{{end}}
-  </div>
-</form>
-<p class="form-hint">Leave the first payment empty for an item without a fixed date.</p>
+{{template "content" .}}
 </body>
 </html>

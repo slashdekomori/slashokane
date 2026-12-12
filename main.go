@@ -1,8 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"fmt"
 	"html/template"
 	"log"
@@ -19,8 +20,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-//go:embed index.html
-var tplSrc string
+//go:embed *.html
+var tplFS embed.FS
 
 const schema = `CREATE TABLE IF NOT EXISTS items(
  id INTEGER PRIMARY KEY,
@@ -32,10 +33,10 @@ const schema = `CREATE TABLE IF NOT EXISTS items(
 )`
 
 type App struct {
-	db  *sql.DB
-	tpl *template.Template
-	cur string
-	sym string
+	db    *sql.DB
+	pages map[string]*template.Template
+	cur   string
+	sym   string
 }
 
 type Chip struct {
@@ -58,15 +59,27 @@ type Form struct {
 	ID                                       int64
 	Name, Amount, Sign, EveryN, Unit, Anchor string
 }
-type View struct {
-	Cur, Month, Title, Prev, Next string
-	Dows                          []string
-	Cells                         []Cell
-	Undated                       []Chip
-	Rows                          []Row
-	Income, Spend, Net            string
-	NetPos                        bool
-	Edit                          Form
+
+// Base is shared by every page: the layout reads it for the nav, the
+// month arrows and the hidden "back" field of forms.
+type Base struct {
+	Page, Heading, Path      string
+	Month, Title, Prev, Next string // Title is the month name, e.g. "December 2026"
+	Back                     string // where forms return to after a POST
+	MonthNav                 bool
+}
+type CalendarView struct {
+	Base
+	Dows               []string
+	Cells              []Cell
+	Undated            []Chip
+	Income, Spend, Net string
+	NetPos             bool
+}
+type ItemsView struct {
+	Base
+	Rows []Row
+	Edit Form
 }
 
 func env(k, d string) string {
@@ -90,9 +103,13 @@ func main() {
 		log.Fatal(err)
 	}
 	cur := env("CURRENCY", "RUB")
-	a := &App{db: db, tpl: template.Must(template.New("i").Parse(tplSrc)), cur: cur, sym: currencySymbol(cur)}
+	a := &App{db: db, pages: map[string]*template.Template{}, cur: cur, sym: currencySymbol(cur)}
+	for _, p := range []string{"calendar", "items"} {
+		a.pages[p] = template.Must(template.ParseFS(tplFS, "layout.html", p+".html"))
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", a.index)
+	mux.HandleFunc("GET /{$}", a.calendar)
+	mux.HandleFunc("GET /items", a.itemsPage)
 	mux.HandleFunc("POST /save", a.save)
 	mux.HandleFunc("POST /delete", a.del)
 	addr := env("ADDR", ":8080")
@@ -163,34 +180,57 @@ func (a *App) money(c int64, signed bool) string {
 	return sign + b.String() + "\u00a0" + a.sym
 }
 
-func (a *App) index(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	first := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+func dateOnly(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// base builds the shared page data. The month comes from ?m=YYYY-MM.
+func (a *App) base(r *http.Request, page, heading, path string, monthNav bool) (Base, time.Time, time.Time) {
+	first := dateOnly(time.Now())
+	first = time.Date(first.Year(), first.Month(), 1, 0, 0, 0, 0, time.UTC)
 	if t, err := time.Parse("2006-01", r.URL.Query().Get("m")); err == nil {
 		first = t
 	}
 	last := first.AddDate(0, 1, -1)
-	items, err := a.items()
-	if err != nil {
-		http.Error(w, err.Error(), 500)
+	b := Base{
+		Page: page, Heading: heading, Path: path, MonthNav: monthNav,
+		Month: first.Format("2006-01"), Title: first.Format("January 2006"),
+		Prev: first.AddDate(0, -1, 0).Format("2006-01"), Next: first.AddDate(0, 1, 0).Format("2006-01"),
+	}
+	b.Back = path + "?m=" + b.Month
+	return b, first, last
+}
+
+func (a *App) render(w http.ResponseWriter, page string, v any) {
+	var buf bytes.Buffer
+	if err := a.pages[page].ExecuteTemplate(&buf, "layout.html", v); err != nil {
+		log.Println(err)
+		http.Error(w, "template error", 500)
 		return
 	}
-	editID, _ := strconv.ParseInt(r.URL.Query().Get("edit"), 10, 64)
+	buf.WriteTo(w)
+}
 
-	v := View{
-		Cur: a.cur, Month: first.Format("2006-01"), Title: first.Format("January 2006"),
-		Prev: first.AddDate(0, -1, 0).Format("2006-01"), Next: first.AddDate(0, 1, 0).Format("2006-01"),
-		Dows: []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
-		Edit: Form{Sign: "out", EveryN: "1", Unit: "month"},
+// plan is everything derived from the items for one month.
+type plan struct {
+	byDay         map[int][]Chip
+	undated       []Chip
+	rows          []Row
+	income, spend int64
+	edit          Form
+}
+
+func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
+	items, err := a.items()
+	if err != nil {
+		return nil, err
 	}
-	byDay := map[int][]Chip{}
-	var income, spend int64
+	p := &plan{byDay: map[int][]Chip{}, edit: Form{Sign: "out", EveryN: "1", Unit: "month"}}
 	add := func(c int64) {
 		if c > 0 {
-			income += c
+			p.income += c
 		} else {
-			spend -= c
+			p.spend -= c
 		}
 	}
 	for _, it := range items {
@@ -199,7 +239,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 		if it.Dated() {
 			row.Amount = a.money(it.Amount, true)
 			for _, d := range it.Occurrences(first, last) {
-				byDay[d.Day()] = append(byDay[d.Day()], Chip{it.ID, it.Name, row.Amount, pos})
+				p.byDay[d.Day()] = append(p.byDay[d.Day()], Chip{it.ID, it.Name, row.Amount, pos})
 				add(it.Amount)
 			}
 			if occ := it.Occurrences(today, today.AddDate(2, 0, 0)); len(occ) > 0 {
@@ -207,10 +247,10 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 			}
 		} else {
 			row.Amount = "≈ " + a.money(it.Amount, true)
-			v.Undated = append(v.Undated, Chip{it.ID, it.Name, row.Amount + " " + it.Repeat(), pos})
+			p.undated = append(p.undated, Chip{it.ID, it.Name, row.Amount + " " + it.Repeat(), pos})
 			add(it.MonthlyCents())
 		}
-		v.Rows = append(v.Rows, row)
+		p.rows = append(p.rows, row)
 		if it.ID == editID {
 			unit, n := it.Unit, strconv.Itoa(it.EveryN)
 			if it.EveryN == 0 {
@@ -224,27 +264,63 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 			if it.Dated() {
 				anchor = it.Anchor.Format("2006-01-02")
 			}
-			v.Edit = Form{it.ID, it.Name, fmt.Sprintf("%.2f", math.Abs(float64(it.Amount))/100), sign, n, unit, anchor}
+			p.edit = Form{it.ID, it.Name, fmt.Sprintf("%.2f", math.Abs(float64(it.Amount))/100), sign, n, unit, anchor}
 		}
 	}
+	return p, nil
+}
+
+func (a *App) calendar(w http.ResponseWriter, r *http.Request) {
+	today := dateOnly(time.Now())
+	b, first, last := a.base(r, "calendar", "", "/", true)
+	b.Heading = b.Title
+	p, err := a.plan(first, last, today, 0)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	v := CalendarView{Base: b, Dows: []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, Undated: p.undated}
 	off := (int(first.Weekday()) + 6) % 7
 	for i := 0; i < off; i++ {
 		v.Cells = append(v.Cells, Cell{Blank: true})
 	}
 	isThisMonth := first.Year() == today.Year() && first.Month() == today.Month()
 	for d := 1; d <= last.Day(); d++ {
-		chips := byDay[d]
+		chips := p.byDay[d]
 		sort.Slice(chips, func(i, j int) bool { return chips[i].Name < chips[j].Name })
 		v.Cells = append(v.Cells, Cell{Day: d, Today: isThisMonth && d == today.Day(), Chips: chips})
 	}
 	for len(v.Cells)%7 != 0 {
 		v.Cells = append(v.Cells, Cell{Blank: true})
 	}
-	v.Income, v.Spend = a.money(income, false), a.money(spend, false)
-	v.Net, v.NetPos = a.money(income-spend, true), income-spend >= 0
-	if err := a.tpl.Execute(w, v); err != nil {
-		log.Println(err)
+	v.Income, v.Spend = a.money(p.income, false), a.money(p.spend, false)
+	v.Net, v.NetPos = a.money(p.income-p.spend, true), p.income-p.spend >= 0
+	a.render(w, "calendar", v)
+}
+
+func (a *App) itemsPage(w http.ResponseWriter, r *http.Request) {
+	today := dateOnly(time.Now())
+	b, first, last := a.base(r, "items", "Items", "/items", false)
+	editID, _ := strconv.ParseInt(r.URL.Query().Get("edit"), 10, 64)
+	p, err := a.plan(first, last, today, editID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
+	a.render(w, "items", ItemsView{Base: b, Rows: p.rows, Edit: p.edit})
+}
+
+// back sends the browser to the page a form came from. Only local paths
+// are accepted, anything else falls back to def.
+func back(w http.ResponseWriter, r *http.Request, def string) {
+	http.Redirect(w, r, safeBack(r.FormValue("back"), def), http.StatusSeeOther)
+}
+
+func safeBack(to, def string) string {
+	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, "/\\") {
+		return def
+	}
+	return to
 }
 
 func (a *App) save(w http.ResponseWriter, r *http.Request) {
@@ -292,7 +368,7 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	back(w, r, "/items")
 }
 
 func (a *App) del(w http.ResponseWriter, r *http.Request) {
@@ -301,5 +377,5 @@ func (a *App) del(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	back(w, r, "/items")
 }

@@ -1,0 +1,40 @@
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+
+<h2>All items</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>Name</th><th>Repeats</th><th>Next</th><th class="r">Amount</th><th></th></tr>
+  {{range .Rows}}<tr>
+    <td><a href="/items?m={{$.Month}}&edit={{.ID}}#form">{{.Name}}</a></td><td>{{.Repeat}}</td><td>{{.Next}}</td>
+    <td class="r {{if .Pos}}pos{{else}}neg{{end}}">{{.Amount}}</td>
+    <td class="r"><form method="post" action="/delete" onsubmit="return confirm('Delete {{.Name}}?')"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="id" value="{{.ID}}"><button class="link">Delete</button></form></td>
+  </tr>{{else}}<tr><td colspan="5">Nothing yet. Add your first item below.</td></tr>{{end}}
+</table>
+</div>
+
+<h2 id="form">{{if .Edit.ID}}Edit item{{else}}Add item{{end}}</h2>
+<form class="add" method="post" action="/save">
+  <input type="hidden" name="back" value="{{.Back}}">
+  <input type="hidden" name="id" value="{{.Edit.ID}}">
+  <label class="field-name">Name<input name="name" required value="{{.Edit.Name}}"></label>
+  <label>Amount<input name="amount" inputmode="decimal" required value="{{.Edit.Amount}}"></label>
+  <label>Type<select name="sign">
+    <option value="out"{{if eq .Edit.Sign "out"}} selected{{end}}>Spending</option>
+    <option value="in"{{if eq .Edit.Sign "in"}} selected{{end}}>Top-up</option>
+  </select></label>
+  <label>Every<input type="number" min="1" name="every_n" value="{{.Edit.EveryN}}"></label>
+  <label>Unit<select name="unit">
+    <option value="day"{{if eq .Edit.Unit "day"}} selected{{end}}>days</option>
+    <option value="month"{{if eq .Edit.Unit "month"}} selected{{end}}>months</option>
+    <option value="year"{{if eq .Edit.Unit "year"}} selected{{end}}>years</option>
+    <option value="once"{{if eq .Edit.Unit "once"}} selected{{end}}>one-off</option>
+  </select></label>
+  <label>First payment<input type="date" name="anchor" value="{{.Edit.Anchor}}"></label>
+  <div class="actions">
+    <button class="primary">Save</button>
+    {{if .Edit.ID}}<a class="cancel" href="/items?m={{.Month}}">Cancel</a>{{end}}
+  </div>
+</form>
+<p class="form-hint">Leave the first payment empty for an item without a fixed date.</p>
+{{end}}
