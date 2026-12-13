@@ -1,8 +1,8 @@
 # slashokane
 
-Small personal ledger. One Go binary, server-rendered HTML, SQLite underneath.
+Small personal ledger for recurring income, spending and savings. A month calendar, a piggy bank, and one list of every item, rendered server-side and stored in SQLite.
 
-Recurring income and spending on a month calendar, with monthly totals and one list of everything. Undated items are counted at their monthly equivalent.
+Every item can repeat daily, monthly or yearly, or be a one-off. Undated items are counted at their monthly equivalent, so the month's totals stay meaningful.
 
 ### Calendar (`/`)
 
