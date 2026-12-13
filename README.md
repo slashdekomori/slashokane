@@ -1,18 +1,34 @@
 # slashokane
 
-Small personal ledger. One Go binary, one HTML page, SQLite underneath.
+Small personal ledger. One Go binary, server-rendered HTML, SQLite underneath.
 
 Recurring income and spending on a month calendar, with monthly totals and one list of everything. Undated items are counted at their monthly equivalent.
 
-## Pages
+## Showcase
 
-- **Calendar** (`/`): the month grid and monthly income, spending, piggy bank and free money totals.
-- **Piggy bank** (`/piggy`): what is in it now, saved and still planned this month, the average per month, a manual put in / take out form and the month's history.
-- **Items** (`/items`): every item in one list, with the add / edit form.
+Screenshots use a made-up demo ledger.
+
+### Calendar (`/`)
+
+The month grid, with every recurring payment on its day, undated items counted at their monthly equivalent, and the month's totals: income, spending, piggy bank, free money and where the income goes.
+
+![Calendar page with a December month grid and monthly totals](docs/calendar.png)
+
+### Piggy bank (`/piggy`)
+
+What is in the piggy bank now, what was saved this month, what is still planned, and the average per month. A planned deposit can be confirmed with its real amount, and money can be put in or taken out by hand.
+
+![Piggy bank page with balance, planned deposits and monthly history](docs/piggy.png)
+
+### Items (`/items`)
+
+Every item in one list: name, repeat, next payment and amount, with add, edit and delete. One form covers income, spending, one-offs and piggy bank deposits.
+
+![Items page with a table of all ledger items and the add form](docs/items.png)
+
+## Piggy bank
 
 A *Piggy bank deposit* is an item that moves money into savings: it is not counted as spending. When its day comes, press Save on the Piggy bank page. The amount is editable if you saved more or less than planned.
-
-![slashokane showing a month calendar of recurring payments, monthly totals and the item list](docs/screenshot.png)
 
 ## Build
 
