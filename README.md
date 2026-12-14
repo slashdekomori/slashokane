@@ -6,7 +6,7 @@ Recurring income and spending on a month calendar, with monthly totals and one l
 
 ### Calendar (`/`)
 
-The month grid, with every recurring payment on its day, undated items counted at their monthly equivalent, and the month's totals: income, spending, piggy bank, free money and where the income goes.
+The month grid, with every recurring payment on its day, undated items counted at their monthly equivalent, and the month's totals: income, spending, piggy bank, free money and where the income goes. Dated payments before today show as done automatically; today's and future payments can be marked paid (or unpaid) with the check button on the chip.
 
 ![Calendar page with a December month grid and monthly totals](docs/calendar.png)
 

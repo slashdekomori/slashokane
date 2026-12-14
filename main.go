@@ -31,6 +31,13 @@ const schema = `CREATE TABLE IF NOT EXISTS items(
  anchor TEXT NOT NULL DEFAULT ''     -- YYYY-MM-DD, empty = undated
 )`
 
+// paid marks a dated payment occurrence as already paid by hand.
+const paidSchema = `CREATE TABLE IF NOT EXISTS paid(
+ item_id INTEGER NOT NULL,
+ date TEXT NOT NULL,               -- YYYY-MM-DD occurrence date
+ PRIMARY KEY(item_id, date)
+)`
+
 type App struct {
 	db    *sql.DB
 	pages map[string]*template.Template
@@ -44,8 +51,9 @@ type Chip struct {
 	Pos          bool
 	// Piggy chips: Date is ISO, Raw the amount as a plain number for the input,
 	// Due means the day has come, Done that a deposit already confirms it.
-	Piggy, Due, Done bool
-	Date, Raw        string
+	// Markable means a regular dated payment that can be ticked paid by hand.
+	Piggy, Due, Done, Markable bool
+	Date, Raw                  string
 }
 type Cell struct {
 	Day          int
@@ -120,6 +128,7 @@ func main() {
 	mux.HandleFunc("GET /items", a.itemsPage)
 	mux.HandleFunc("POST /save", a.save)
 	mux.HandleFunc("POST /delete", a.del)
+	mux.HandleFunc("POST /paid", a.setPaid)
 	mux.HandleFunc("POST /piggy/add", a.pigAdd)
 	mux.HandleFunc("POST /piggy/delete", a.pigDel)
 	addr := env("ADDR", ":8080")
@@ -146,6 +155,26 @@ func (a *App) items() ([]Item, error) {
 			it.Anchor, _ = time.Parse("2006-01-02", s)
 		}
 		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// paidDates returns occurrences marked paid in a date range,
+// keyed as "itemID|YYYY-MM-DD".
+func (a *App) paidDates(from, to string) (map[string]bool, error) {
+	rows, err := a.db.Query(`SELECT item_id, date FROM paid WHERE date BETWEEN ? AND ?`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id int64
+		var date string
+		if err := rows.Scan(&id, &date); err != nil {
+			return nil, err
+		}
+		out[fmt.Sprintf("%d|%s", id, date)] = true
 	}
 	return out, rows.Err()
 }
@@ -260,6 +289,10 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	paid, err := a.paidDates(first.Format(isoDate), last.Format(isoDate))
+	if err != nil {
+		return nil, err
+	}
 	saved := map[string]pigEntry{} // "itemID|date" -> the deposit that confirms it
 	for _, e := range ents {
 		if e.ItemID > 0 {
@@ -280,11 +313,11 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 		if it.Dated() {
 			row.Amount = a.money(it.Amount, true)
 			for _, d := range it.Occurrences(first, last) {
-				chip := Chip{ID: it.ID, Name: it.Name, Amount: row.Amount, Pos: pos}
+				date := d.Format(isoDate)
+				chip := Chip{ID: it.ID, Name: it.Name, Amount: row.Amount, Pos: pos, Date: date}
 				if it.Piggy {
-					date := d.Format(isoDate)
 					e, done := saved[fmt.Sprintf("%d|%s", it.ID, date)]
-					chip.Piggy, chip.Date, chip.Due, chip.Done = true, date, !d.After(today), done
+					chip.Piggy, chip.Due, chip.Done, chip.Markable = true, !d.After(today), done, true
 					chip.Raw = plainAmount(it.Amount)
 					pl := Planned{ItemID: it.ID, Name: it.Name, Date: d.Format("Mon 2 Jan"), ISO: date, Raw: chip.Raw,
 						Amount: a.money(it.Amount, false), Due: chip.Due, Done: done}
@@ -299,7 +332,9 @@ func (a *App) plan(first, last, today time.Time, editID int64) (*plan, error) {
 				} else {
 					add(it.Amount)
 					// A dated payment before today has already happened.
-					chip.Done = d.Before(today)
+					// Today's and future ones can be marked paid by hand.
+					chip.Done = d.Before(today) || paid[fmt.Sprintf("%d|%s", it.ID, date)]
+					chip.Markable = !d.Before(today)
 				}
 				p.byDay[d.Day()] = append(p.byDay[d.Day()], chip)
 			}
@@ -481,5 +516,63 @@ func (a *App) del(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	if _, err := a.db.Exec(`DELETE FROM paid WHERE item_id=?`, id); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
 	back(w, r, "/items")
+}
+
+// setPaid ticks or unticks one dated occurrence. Regular payments use the
+// paid marker; for piggy deposits the tick records the planned deposit in the
+// piggy log so the balance and history stay truthful.
+// It is an idempotent set, so a double click cannot undo the first click.
+func (a *App) setPaid(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	date := r.FormValue("date")
+	if id <= 0 {
+		http.Error(w, "bad item", 400)
+		return
+	}
+	if _, err := time.Parse(isoDate, date); err != nil {
+		http.Error(w, "bad date", 400)
+		return
+	}
+	var name string
+	var amount int64
+	var piggy int
+	err := a.db.QueryRow(`SELECT name,amount,piggy FROM items WHERE id=?`, id).Scan(&name, &amount, &piggy)
+	if err == sql.ErrNoRows {
+		http.Error(w, "item not found", 404)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	switch r.FormValue("paid") {
+	case "1":
+		if piggy != 0 {
+			if amount < 0 {
+				amount = -amount
+			}
+			_, err = a.db.Exec(`INSERT OR IGNORE INTO piggy(date,amount,note,item_id) VALUES(?,?,?,?)`, date, amount, name, id)
+		} else {
+			_, err = a.db.Exec(`INSERT OR IGNORE INTO paid(item_id,date) VALUES(?,?)`, id, date)
+		}
+	case "0":
+		if piggy != 0 {
+			_, err = a.db.Exec(`DELETE FROM piggy WHERE item_id=? AND date=?`, id, date)
+		} else {
+			_, err = a.db.Exec(`DELETE FROM paid WHERE item_id=? AND date=?`, id, date)
+		}
+	default:
+		http.Error(w, "paid must be 0 or 1", 400)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	back(w, r, "/")
 }

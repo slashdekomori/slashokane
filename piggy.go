@@ -27,7 +27,7 @@ const isoDate = "2006-01-02"
 
 // migrate creates the tables and upgrades a ledger made before the piggy bank.
 func migrate(db *sql.DB) error {
-	for _, q := range []string{schema, piggySchema, piggyIndex} {
+	for _, q := range []string{schema, paidSchema, piggySchema, piggyIndex} {
 		if _, err := db.Exec(q); err != nil {
 			return err
 		}

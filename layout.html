@@ -60,6 +60,11 @@ h2{font-size:14px;font-weight:500;color:var(--tx);margin:32px 0 12px}
 .strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px}
 .strip-label{font-size:12px;color:var(--mu);margin-right:4px}
 .chip{display:block;margin-top:6px;padding:6px 9px;border:1px solid var(--hair);border-radius:8px;background:transparent;font-size:12px;line-height:1.35;overflow:hidden;transition:background-color .15s var(--ease),border-color .15s var(--ease)}
+.chipbody{display:block;min-width:0}
+.chip.markable{display:block;overflow:visible;padding:4px 9px}
+.chip.markable .chipname{display:block;min-width:0}
+.chip.markable .chipline{display:flex;align-items:center;gap:4px;min-height:16px}
+.chip.markable .chipamt{display:block;flex:1;min-width:0}
 .chip:hover{background:var(--raise);border-color:var(--hair-strong)}
 .chip b{display:block;font-weight:500;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip i{display:flex;align-items:center;gap:4px;font-style:normal;font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -76,6 +81,18 @@ h2{font-size:14px;font-weight:500;color:var(--tx);margin:32px 0 12px}
 .chip.pig:hover{background:#2e2713;border-color:rgba(224,180,90,.3)}
 .chip.pig i{color:var(--pig)}
 .chip.done{opacity:.6}
+.paymark{display:flex;flex:0 0 auto;align-items:center;margin:0}
+.paybtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;min-width:12px;padding:0;border:1px solid var(--hair-strong);border-radius:4px;background:transparent;color:var(--tx2);cursor:pointer;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .12s var(--ease)}
+.paybtn::after{content:"";position:absolute;inset:-10px}
+.paybtn svg{display:block;opacity:0;transition:opacity .15s var(--ease)}
+.paybtn:hover{border-color:var(--tx2);background:var(--raise);color:var(--tx)}
+.paybtn:focus-visible{border-color:var(--tx2);color:var(--tx)}
+.paybtn:hover svg,.paybtn:focus-visible svg,.paybtn.done svg{opacity:1}
+.paybtn:active{transform:scale(.97)}
+.paybtn.done{border-color:var(--hair-strong);background:var(--raise);color:var(--tx2)}
+.paybtn.done:hover{border-color:var(--tx2);color:var(--tx)}
+.chip.markable.done{opacity:1}
+.chip.markable.done .chipname,.chip.markable.done .chipamt{opacity:.6}
 
 /* calendar */
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--hair);border-radius:16px;overflow:hidden;background:var(--card)}
@@ -179,6 +196,11 @@ td .tick{vertical-align:-2px;margin-right:3px}
   .cell.has-items .d.today{background:var(--tx);color:var(--bg)}
   .chips{flex:1;min-width:0}
   .chip{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;padding:5px 8px;border-radius:6px;font-size:12px}
+  .chip.markable{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px}
+  .chip.markable .chipname{flex:1;min-width:0}
+  .chip.markable .chipline{flex:0 0 auto;min-height:0}
+  .chip.markable .chipamt{flex:0 0 auto}
+  .chipbody{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex:1}
   .chips .chip + .chip{margin-top:2px}
   .chip b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chip i{font-size:12px}
