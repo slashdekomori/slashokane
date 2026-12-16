@@ -57,7 +57,7 @@ To build the image locally instead:
 
     docker build -t slashokane .
 
-Then use `slashokane` in place of the image name in the `docker run` command above. `compose.yml` grants the app `ADDR`, `DB_PATH`, `CURRENCY` and `TZ` through environment variables, and the database is kept in `./data` on the host.
+Then use `slashokane` in place of the image name in the `docker run` command above. The image defaults `ADDR` to `:8080` and `DB_PATH` to `/data/ledger.db`; `compose.yml` only sets `CURRENCY` and `TZ`, and keeps the database in `./data` on the host.
 
 ## Tests
 
