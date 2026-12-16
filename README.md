@@ -42,9 +42,22 @@ Environment:
 
 ## Docker
 
-    docker compose up -d --build
+Images are built by GitHub Actions and published to GitHub Container Registry on pushes to `main` and on tags:
 
-Database is kept in `./data` on the host.
+    docker run -d --name slashokane -p 8080:8080 \
+        -e CURRENCY=RUB -e TZ=Europe/Moscow \
+        -v ./data:/data \
+        ghcr.io/slashdekomori/slashokane:latest
+
+Or with Compose:
+
+    docker compose up -d
+
+To build the image locally instead:
+
+    docker build -t slashokane .
+
+Then use `slashokane` in place of the image name in the `docker run` command above. `compose.yml` grants the app `ADDR`, `DB_PATH`, `CURRENCY` and `TZ` through environment variables, and the database is kept in `./data` on the host.
 
 ## Tests
 
